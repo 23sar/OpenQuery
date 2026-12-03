@@ -1,0 +1,1002 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>OpenQuery — Open Query Platform (Files, Web & Voice)</title>
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='20' fill='%231a1a2e'/><text x='50' y='68' font-size='60' text-anchor='middle' fill='%23e94560'>D</text></svg>" />
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+
+        body {
+            font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+            background: #1a1a2e;
+            color: #e0e0e0;
+            min-height: 100vh;
+            display: flex;
+        }
+
+        /* --- Sidebar --- */
+        .sidebar {
+            width: 320px;
+            min-width: 320px;
+            background: #16213e;
+            border-right: 1px solid #0f3460;
+            display: flex;
+            flex-direction: column;
+            height: 100vh;
+            position: sticky;
+            top: 0;
+        }
+
+        .sidebar-header {
+            padding: 24px 20px 16px;
+            border-bottom: 1px solid #0f3460;
+        }
+
+        .sidebar-header h1 {
+            font-size: 1.3rem;
+            color: #e94560;
+            font-weight: 700;
+            letter-spacing: -0.5px;
+        }
+
+        .sidebar-header p {
+            font-size: 0.75rem;
+            color: #7a7a9e;
+            margin-top: 4px;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+        }
+
+        .sidebar-section {
+            padding: 16px 20px;
+            border-bottom: 1px solid #0f3460;
+        }
+
+        .sidebar-section h2 {
+            font-size: 0.8rem;
+            color: #7a7a9e;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            margin-bottom: 12px;
+        }
+
+        .upload-area {
+            border: 1.5px dashed #0f3460;
+            border-radius: 10px;
+            padding: 20px 16px;
+            text-align: center;
+            cursor: pointer;
+            transition: all 0.25s;
+            background: rgba(15, 52, 96, 0.2);
+        }
+
+        .upload-area:hover {
+            border-color: #e94560;
+            background: rgba(233, 69, 96, 0.05);
+        }
+
+        .upload-area.dragover {
+            border-color: #e94560;
+            background: rgba(233, 69, 96, 0.1);
+        }
+
+        .upload-area .upload-icon {
+            width: 32px; height: 32px; margin: 0 auto 8px;
+            border: 2px solid #0f3460; border-radius: 8px;
+            display: flex; align-items: center; justify-content: center;
+            font-size: 1rem; color: #e94560;
+        }
+
+        .upload-area p { font-size: 0.82rem; color: #7a7a9e; }
+        .upload-area p strong { color: #e94560; }
+
+        #fileInput, #voiceFileInput { display: none; }
+
+        .file-list { margin-top: 12px; }
+
+        .file-item {
+            display: flex; align-items: center; gap: 10px;
+            padding: 8px 12px;
+            background: rgba(15, 52, 96, 0.3);
+            border: 1px solid #0f3460;
+            border-radius: 8px;
+            margin-bottom: 6px;
+            font-size: 0.82rem;
+        }
+
+        .file-item .dot {
+            width: 8px; height: 8px; border-radius: 50%;
+            background: #27ae60; flex-shrink: 0;
+        }
+        .file-item .dot.loading { background: #f39c12; }
+        .file-item .dot.error { background: #e74c3c; }
+        .file-item .file-info { flex: 1; min-width: 0; }
+        .file-item .file-info .name {
+            font-weight: 600; color: #e0e0e0;
+            white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+        }
+        .file-item .file-info .meta { color: #7a7a9e; font-size: 0.72rem; margin-top: 2px; }
+
+        /* Voice Training */
+        .voice-train-row {
+            display: flex; gap: 8px; margin-bottom: 10px;
+        }
+        .voice-train-row input[type="text"] {
+            flex: 1; padding: 8px 12px;
+            background: rgba(15,52,96,0.3); border: 1px solid #0f3460;
+            border-radius: 6px; color: #e0e0e0; font-size: 0.82rem; outline: none;
+        }
+        .voice-train-row input[type="text"]::placeholder { color: #4a4a6e; }
+
+        .btn-sm {
+            padding: 8px 14px;
+            background: #e94560; color: white; border: none;
+            border-radius: 6px; font-size: 0.78rem; cursor: pointer;
+            white-space: nowrap;
+        }
+        .btn-sm:hover { background: #c73a52; }
+        .btn-sm:disabled { background: #4a4a6e; cursor: not-allowed; }
+        .btn-sm.outline {
+            background: transparent; border: 1px solid #0f3460; color: #7a7a9e;
+        }
+        .btn-sm.outline:hover { border-color: #e94560; color: #e94560; }
+
+        .voice-list { margin-top: 8px; }
+        .voice-item {
+            display: flex; justify-content: space-between; align-items: center;
+            padding: 6px 10px; background: rgba(15,52,96,0.3);
+            border: 1px solid #0f3460; border-radius: 6px;
+            margin-bottom: 4px; font-size: 0.78rem;
+        }
+        .voice-item .vname { color: #e0e0e0; font-weight: 500; }
+        .voice-item .vmeta { color: #7a7a9e; font-size: 0.7rem; margin-left: 6px; }
+        .voice-item .vactions { display: flex; align-items: center; gap: 6px; }
+        .voice-item .vadd {
+            background: none; border: 1px solid #0f3460; color: #7a7a9e;
+            border-radius: 4px; padding: 1px 6px; cursor: pointer; font-size: 0.72rem;
+        }
+        .voice-item .vadd:hover { border-color: #e94560; color: #e94560; }
+        .voice-item .vdel {
+            background: none; border: none; color: #7a7a9e;
+            cursor: pointer; font-size: 0.85rem;
+        }
+        .voice-item .vdel:hover { color: #e74c3c; }
+
+        /* Voice Selector */
+        .voice-select-row {
+            display: flex; align-items: center; gap: 8px; margin-top: 10px;
+        }
+        .voice-select-row label { font-size: 0.78rem; color: #7a7a9e; white-space: nowrap; }
+        .voice-select-row select {
+            flex: 1; padding: 6px 10px;
+            background: rgba(15,52,96,0.3); border: 1px solid #0f3460;
+            border-radius: 6px; color: #e0e0e0; font-size: 0.82rem; outline: none;
+        }
+
+        .sidebar-footer {
+            padding: 12px 20px;
+            border-top: 1px solid #0f3460;
+            margin-top: auto;
+        }
+
+        .clear-btn {
+            width: 100%; padding: 8px;
+            background: transparent; color: #7a7a9e;
+            border: 1px solid #0f3460; border-radius: 6px;
+            cursor: pointer; font-size: 0.78rem;
+        }
+        .clear-btn:hover { border-color: #e74c3c; color: #e74c3c; }
+
+        /* --- Main Area --- */
+        .main {
+            flex: 1; display: flex; flex-direction: column; height: 100vh;
+        }
+
+        .main-header {
+            padding: 18px 32px;
+            border-bottom: 1px solid rgba(15, 52, 96, 0.5);
+            background: rgba(22, 33, 62, 0.4);
+            display: flex; align-items: center; justify-content: space-between; gap: 16px;
+        }
+        .main-header h2 { font-size: 1rem; color: #e0e0e0; font-weight: 600; }
+        .main-header p { font-size: 0.8rem; color: #7a7a9e; margin-top: 2px; }
+
+        .voice-chat-toggle {
+            padding: 6px 14px; border-radius: 20px;
+            background: rgba(15, 52, 96, 0.4); border: 1px solid #0f3460;
+            color: #7a7a9e; font-size: 0.78rem; cursor: pointer; white-space: nowrap;
+        }
+        .voice-chat-toggle:hover { border-color: #e94560; color: #e0e0e0; }
+        .voice-chat-toggle.active {
+            background: rgba(233, 69, 96, 0.18); border-color: #e94560; color: #e94560;
+        }
+
+        /* Chat */
+        .chat-area {
+            flex: 1; overflow-y: auto; padding: 24px 32px;
+        }
+
+        .empty-state {
+            display: flex; flex-direction: column;
+            align-items: center; justify-content: center;
+            height: 100%; color: #7a7a9e; text-align: center;
+        }
+        .empty-state .empty-icon { font-size: 2.5rem; margin-bottom: 12px; opacity: 0.4; }
+        .empty-state p { font-size: 0.9rem; max-width: 340px; line-height: 1.5; }
+
+        .chat-entry { margin-bottom: 28px; }
+
+        .chat-question { display: flex; justify-content: flex-end; margin-bottom: 14px; }
+        .chat-question .bubble {
+            background: #e94560; color: white;
+            padding: 10px 16px; border-radius: 12px 12px 2px 12px;
+            max-width: 70%; font-size: 0.9rem; line-height: 1.5;
+        }
+
+        .chat-answer { display: flex; gap: 10px; }
+        .chat-answer .avatar {
+            width: 28px; height: 28px; background: #0f3460;
+            border-radius: 6px; display: flex; align-items: center; justify-content: center;
+            font-size: 0.75rem; color: #e94560; flex-shrink: 0;
+            font-weight: 700; margin-top: 2px;
+        }
+        .chat-answer .content { flex: 1; min-width: 0; }
+        .chat-answer .answer-text {
+            background: #16213e; border: 1px solid #0f3460;
+            border-radius: 2px 12px 12px 12px;
+            padding: 14px 18px; font-size: 0.88rem;
+            line-height: 1.7; white-space: pre-wrap; color: #d0d0d0;
+        }
+        .chat-answer .answer-footer {
+            margin-top: 8px; display: flex; flex-wrap: wrap; gap: 6px; align-items: center;
+        }
+
+        .source-tag {
+            display: inline-flex; align-items: center; gap: 6px;
+            padding: 4px 10px;
+            background: rgba(15, 52, 96, 0.4);
+            border: 1px solid #0f3460;
+            border-radius: 20px; font-size: 0.7rem; color: #7a7a9e;
+            text-decoration: none;
+        }
+        .source-tag .page { color: #e94560; font-weight: 600; }
+        .source-tag.web-link { color: #9ec5fe; border-color: #1d4ed8; }
+        .source-tag.web-link:hover { border-color: #60a5fa; color: #ffffff; }
+
+        .header-controls { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+        .mode-select {
+            padding: 6px 10px; border-radius: 20px;
+            background: rgba(15, 52, 96, 0.4); border: 1px solid #0f3460;
+            color: #e0e0e0; font-size: 0.78rem; outline: none; cursor: pointer;
+        }
+
+        /* Play button */
+        .play-btn {
+            background: none; border: 1px solid #0f3460;
+            color: #7a7a9e; border-radius: 20px;
+            padding: 4px 12px; font-size: 0.72rem;
+            cursor: pointer; display: inline-flex; align-items: center; gap: 4px;
+        }
+        .play-btn:hover { border-color: #e94560; color: #e94560; }
+        .play-btn.playing { border-color: #27ae60; color: #27ae60; }
+
+        /* Thinking */
+        .thinking {
+            display: flex; gap: 10px; align-items: center;
+            padding: 14px 18px; background: #16213e;
+            border: 1px solid #0f3460; border-radius: 2px 12px 12px 12px;
+            color: #7a7a9e; font-size: 0.85rem;
+        }
+        .thinking-dots span {
+            display: inline-block; width: 6px; height: 6px;
+            background: #e94560; border-radius: 50%; margin-right: 3px;
+            animation: blink 1.4s infinite;
+        }
+        .thinking-dots span:nth-child(2) { animation-delay: 0.2s; }
+        .thinking-dots span:nth-child(3) { animation-delay: 0.4s; }
+        @keyframes blink { 0%,80%,100%{opacity:0.2;} 40%{opacity:1;} }
+
+        .error-msg {
+            background: rgba(231, 76, 60, 0.1);
+            border: 1px solid rgba(231, 76, 60, 0.3);
+            border-radius: 8px; padding: 12px 16px;
+            color: #e74c3c; font-size: 0.85rem;
+        }
+
+        /* Input bar */
+        .input-bar {
+            padding: 16px 32px 20px;
+            border-top: 1px solid rgba(15, 52, 96, 0.5);
+            background: rgba(22, 33, 62, 0.4);
+        }
+        .input-wrapper {
+            display: flex; gap: 8px; align-items: center;
+            background: #16213e; border: 1px solid #0f3460;
+            border-radius: 10px; padding: 4px 4px 4px 16px;
+            transition: border-color 0.2s;
+        }
+        .input-wrapper:focus-within { border-color: #e94560; }
+        .input-wrapper input {
+            flex: 1; background: transparent; border: none; outline: none;
+            color: #e0e0e0; font-size: 0.9rem; padding: 8px 0;
+        }
+        .input-wrapper input::placeholder { color: #4a4a6e; }
+
+        .mic-btn {
+            background: none; border: 1px solid #0f3460;
+            color: #7a7a9e; border-radius: 7px;
+            width: 36px; height: 36px; cursor: pointer;
+            display: flex; align-items: center; justify-content: center;
+            font-size: 1.1rem; transition: all 0.2s;
+        }
+        .mic-btn:hover { border-color: #e94560; color: #e94560; }
+        .mic-btn.recording {
+            border-color: #e74c3c; background: rgba(231, 76, 60, 0.15); color: #e74c3c;
+            animation: pulse 1s infinite;
+        }
+        .mic-btn.transcribing {
+            border-color: #f39c12; color: #f39c12; cursor: wait;
+        }
+        @keyframes pulse { 0%,100%{opacity:1;} 50%{opacity:0.5;} }
+
+        .send-btn {
+            padding: 8px 20px; background: #e94560; color: white;
+            border: none; border-radius: 7px;
+            font-size: 0.85rem; font-weight: 600; cursor: pointer;
+            white-space: nowrap;
+        }
+        .send-btn:hover { background: #c73a52; }
+        .send-btn:disabled { background: #4a4a6e; cursor: not-allowed; }
+
+        /* Responsive */
+        @media (max-width: 768px) {
+            body { flex-direction: column; }
+            .sidebar { width: 100%; min-width: auto; height: auto; position: relative; max-height: 45vh; }
+            .main { height: 55vh; }
+            .chat-area { padding: 16px; }
+            .input-bar { padding: 12px 16px; }
+        }
+    </style>
+</head>
+<body>
+
+    <!-- Sidebar -->
+    <aside class="sidebar">
+        <div class="sidebar-header">
+            <h1>OpenQuery</h1>
+            <p>Open Query Platform (Files + Web + Voice)</p>
+        </div>
+
+        <!-- Documents / Files -->
+        <div class="sidebar-section" style="flex:1;overflow-y:auto;">
+            <h2>Files &amp; Documents (Optional)</h2>
+            <div class="upload-area" id="dropZone" onclick="document.getElementById('fileInput').click()">
+                <div class="upload-icon">+</div>
+                <p><strong>Upload PDFs or Files</strong><br/>PDF, DOCX, XLSX, TXT, CSV, Code</p>
+            </div>
+            <input type="file" id="fileInput" accept=".pdf,.docx,.xlsx,.xlsm,.txt,.md,.csv,.json,.log,.py,.js,.ts,.html,.xml,.yaml,.yml" multiple />
+            <div class="file-list" id="fileList"></div>
+        </div>
+
+        <!-- Voice Training -->
+        <div class="sidebar-section">
+            <h2>Voice Profiles</h2>
+            <div class="voice-train-row">
+                <input type="text" id="voiceName" placeholder="Profile name..." />
+                <button class="btn-sm" onclick="document.getElementById('voiceFileInput').click()" id="trainBtn">Train</button>
+            </div>
+            <input type="file" id="voiceFileInput" accept=".wav,.mp3,.m4a,.ogg,.flac" multiple />
+            <p style="font-size:0.7rem;color:#4a4a6e;">Select 1 or more audio clips (10-30s each) to train or add to a profile</p>
+            <div class="voice-list" id="voiceList"></div>
+
+            <div class="voice-select-row">
+                <label>Output voice:</label>
+                <select id="voiceSelect">
+                    <option value="">None (text only)</option>
+                    <option value="default">Default voice</option>
+                </select>
+            </div>
+        </div>
+
+        <div class="sidebar-footer">
+            <button class="clear-btn" onclick="resetAll()">Clear all uploaded files</button>
+        </div>
+    </aside>
+
+    <!-- Main -->
+    <main class="main">
+        <div class="main-header">
+            <div>
+                <h2>Ask any question</h2>
+                <p>Use voice or text -- answers pull from your uploaded files, live web search, or both</p>
+            </div>
+            <div class="header-controls">
+                <select class="mode-select" id="searchMode" title="Choose where to look for answers">
+                    <option value="auto">Mode: Auto (Files + Web)</option>
+                    <option value="both">Mode: Always Files + Web</option>
+                    <option value="web">Mode: Web Search Only</option>
+                    <option value="docs">Mode: Uploaded Files Only</option>
+                </select>
+                <button class="voice-chat-toggle" id="voiceChatBtn" onclick="toggleVoiceChat()" title="Automatically speak answers when using voice input">
+                    Voice Chat: OFF
+                </button>
+            </div>
+        </div>
+
+        <div class="chat-area" id="chatArea">
+            <div class="empty-state" id="emptyState">
+                <div class="empty-icon">?</div>
+                <p>Ask any question right away via text or microphone, or upload PDFs/files in the sidebar to query your own documents.</p>
+            </div>
+        </div>
+
+        <div class="input-bar">
+            <div class="input-wrapper">
+                <input type="text" id="questionInput" placeholder="Ask a question..."
+                       onkeypress="if(event.key==='Enter') askQuestion()" />
+                <button class="mic-btn" id="micBtn" onclick="toggleMic()" title="Voice input">&#127908;</button>
+                <button class="send-btn" id="askBtn" onclick="askQuestion()">Ask</button>
+            </div>
+        </div>
+    </main>
+
+<script>
+    const dropZone = document.getElementById('dropZone');
+    const fileInput = document.getElementById('fileInput');
+    const fileList = document.getElementById('fileList');
+    const questionInput = document.getElementById('questionInput');
+    const askBtn = document.getElementById('askBtn');
+    const chatArea = document.getElementById('chatArea');
+    const emptyState = document.getElementById('emptyState');
+    const micBtn = document.getElementById('micBtn');
+    const voiceSelect = document.getElementById('voiceSelect');
+    const voiceFileInput = document.getElementById('voiceFileInput');
+    const voiceList = document.getElementById('voiceList');
+    const searchMode = document.getElementById('searchMode');
+
+    // ---- Drag & Drop ----
+    dropZone.addEventListener('dragover', e => { e.preventDefault(); dropZone.classList.add('dragover'); });
+    dropZone.addEventListener('dragleave', () => dropZone.classList.remove('dragover'));
+    dropZone.addEventListener('drop', e => {
+        e.preventDefault(); dropZone.classList.remove('dragover');
+        [...e.dataTransfer.files].forEach(uploadFile);
+    });
+    fileInput.addEventListener('change', () => { [...fileInput.files].forEach(uploadFile); fileInput.value = ''; });
+
+    // ---- PDF Upload ----
+    async function uploadFile(file) {
+        const formData = new FormData();
+        formData.append('file', file);
+        const tempId = 'f-' + Date.now();
+        fileList.innerHTML += `<div class="file-item" id="${tempId}">
+            <span class="dot loading"></span>
+            <div class="file-info"><div class="name">${file.name}</div><div class="meta">Processing...</div></div>
+        </div>`;
+        try {
+            const res = await fetch('/upload', { method: 'POST', body: formData });
+            const data = await res.json();
+            const el = document.getElementById(tempId);
+            if (!res.ok) { el.querySelector('.dot').className='dot error'; el.querySelector('.meta').textContent=data.detail||'Failed'; return; }
+            el.querySelector('.dot').className='dot';
+            el.querySelector('.name').textContent=data.filename;
+            el.querySelector('.meta').textContent=`${data.pages_extracted} sections, ${data.chunks_created} chunks`;
+        } catch(err) {
+            const el = document.getElementById(tempId);
+            el.querySelector('.dot').className='dot error';
+            el.querySelector('.meta').textContent='Upload failed';
+        }
+    }
+
+    // ---- Voice Chat & Voice Input (PCM WAV via Web Audio API -> /transcribe, fallback MediaRecorder) ----
+    let audioCtx = null;
+    let micSource = null;
+    let micProcessor = null;
+    let micGain = null;
+    let pcmChunks = [];
+    let mediaRecorder = null;
+    let audioChunks = [];
+    let micStream = null;
+    let recognition = null;
+    let isRecording = false;
+    let cancelRecording = false;
+    let recordTimer = null;
+    let recordSeconds = 0;
+    let voiceChatMode = false;
+
+    function toggleVoiceChat() {
+        voiceChatMode = !voiceChatMode;
+        const btn = document.getElementById('voiceChatBtn');
+        btn.classList.toggle('active', voiceChatMode);
+        btn.textContent = voiceChatMode ? 'Voice Chat: ON' : 'Voice Chat: OFF';
+        if (voiceChatMode && !voiceSelect.value) {
+            voiceSelect.value = 'default';
+        }
+    }
+
+    function _stopCurrentPlayback() {
+        if (typeof currentAudio !== 'undefined' && currentAudio) {
+            currentAudio.pause();
+            document.querySelectorAll('.play-btn.playing').forEach(b => {
+                b.classList.remove('playing');
+                b.innerHTML = '&#9654; Play';
+            });
+            currentAudio = null;
+        }
+    }
+
+    function _resetMicUI() {
+        isRecording = false;
+        clearInterval(recordTimer);
+        recordTimer = null;
+        micBtn.classList.remove('recording', 'transcribing');
+        micBtn.disabled = false;
+        micBtn.title = 'Click to speak your question';
+        questionInput.placeholder = 'Ask a question...';
+    }
+
+    function _encodeWav16k(chunks, inputRate) {
+        let totalLen = 0;
+        chunks.forEach(c => { totalLen += c.length; });
+        const merged = new Float32Array(totalLen);
+        let offset = 0;
+        chunks.forEach(c => { merged.set(c, offset); offset += c.length; });
+
+        const targetRate = 16000;
+        let samples = merged;
+        if (inputRate !== targetRate && totalLen > 0) {
+            const ratio = inputRate / targetRate;
+            const newLen = Math.max(1, Math.round(totalLen / ratio));
+            const resampled = new Float32Array(newLen);
+            for (let i = 0; i < newLen; i++) {
+                const pos = i * ratio;
+                const idx = Math.floor(pos);
+                const frac = pos - idx;
+                const s0 = merged[idx] || 0;
+                const s1 = merged[Math.min(idx + 1, totalLen - 1)] || 0;
+                resampled[i] = s0 + (s1 - s0) * frac;
+            }
+            samples = resampled;
+        }
+
+        const buffer = new ArrayBuffer(44 + samples.length * 2);
+        const view = new DataView(buffer);
+        const writeStr = (off, str) => { for (let i = 0; i < str.length; i++) view.setUint8(off + i, str.charCodeAt(i)); };
+        writeStr(0, 'RIFF');
+        view.setUint32(4, 36 + samples.length * 2, true);
+        writeStr(8, 'WAVE');
+        writeStr(12, 'fmt ');
+        view.setUint32(16, 16, true);
+        view.setUint16(20, 1, true);
+        view.setUint16(22, 1, true);
+        view.setUint32(24, targetRate, true);
+        view.setUint32(28, targetRate * 2, true);
+        view.setUint16(32, 2, true);
+        view.setUint16(34, 16, true);
+        writeStr(36, 'data');
+        view.setUint32(40, samples.length * 2, true);
+
+        let pos = 44;
+        for (let i = 0; i < samples.length; i++) {
+            const clamped = Math.max(-1, Math.min(1, samples[i]));
+            view.setInt16(pos, clamped < 0 ? clamped * 0x8000 : clamped * 0x7FFF, true);
+            pos += 2;
+        }
+        return new Blob([buffer], { type: 'audio/wav' });
+    }
+
+    async function _sendAudioForTranscription(audioBlob, filename) {
+        micBtn.classList.add('transcribing');
+        micBtn.disabled = true;
+        questionInput.placeholder = 'Transcribing voice...';
+
+        try {
+            const fd = new FormData();
+            fd.append('file', audioBlob, filename);
+            const res = await fetch('/transcribe', { method: 'POST', body: fd });
+            const raw = await res.text();
+            let data = {};
+            try { data = JSON.parse(raw); } catch (_) {}
+
+            if (!res.ok) {
+                throw new Error(data.detail || raw || `HTTP ${res.status}`);
+            }
+
+            const text = (data.text || '').trim();
+            if (!text) {
+                questionInput.placeholder = 'No speech detected. Try again...';
+                setTimeout(() => { if (!isRecording) questionInput.placeholder = 'Ask a question...'; }, 2500);
+                return;
+            }
+
+            questionInput.value = text;
+            if (voiceChatMode && !voiceSelect.value) {
+                voiceSelect.value = 'default';
+            }
+            await askQuestion();
+        } catch (err) {
+            alert('Voice input failed: ' + err.message);
+        } finally {
+            _resetMicUI();
+        }
+    }
+
+    function _startRecordingTimer() {
+        isRecording = true;
+        recordSeconds = 0;
+        micBtn.classList.add('recording');
+        micBtn.title = 'Click to stop and send (Esc to cancel)';
+        questionInput.placeholder = 'Listening (0:00)... click mic to send';
+        recordTimer = setInterval(() => {
+            recordSeconds += 1;
+            const m = Math.floor(recordSeconds / 60);
+            const s = String(recordSeconds % 60).padStart(2, '0');
+            questionInput.placeholder = `Listening (${m}:${s})... click mic to send`;
+        }, 1000);
+    }
+
+    async function toggleMic() {
+        if (isRecording) {
+            stopMic(false);
+            return;
+        }
+
+        _stopCurrentPlayback();
+
+        if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
+            try {
+                micStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+                cancelRecording = false;
+
+                const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+                if (AudioContextClass) {
+                    audioCtx = new AudioContextClass();
+                    if (audioCtx.state === 'suspended') await audioCtx.resume();
+                    micSource = audioCtx.createMediaStreamSource(micStream);
+                    micProcessor = audioCtx.createScriptProcessor(4096, 1, 1);
+                    micGain = audioCtx.createGain();
+                    micGain.gain.value = 0;
+                    pcmChunks = [];
+
+                    micProcessor.onaudioprocess = (e) => {
+                        if (!isRecording) return;
+                        pcmChunks.push(new Float32Array(e.inputBuffer.getChannelData(0)));
+                    };
+
+                    micSource.connect(micProcessor);
+                    micProcessor.connect(micGain);
+                    micGain.connect(audioCtx.destination);
+                    _startRecordingTimer();
+                    return;
+                }
+
+                if (window.MediaRecorder) {
+                    const preferredTypes = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg'];
+                    const mimeType = preferredTypes.find(t => MediaRecorder.isTypeSupported(t)) || '';
+                    mediaRecorder = mimeType ? new MediaRecorder(micStream, { mimeType }) : new MediaRecorder(micStream);
+                    audioChunks = [];
+
+                    mediaRecorder.ondataavailable = (e) => {
+                        if (e.data && e.data.size > 0) audioChunks.push(e.data);
+                    };
+
+                    mediaRecorder.onstop = async () => {
+                        if (micStream) { micStream.getTracks().forEach(t => t.stop()); micStream = null; }
+                        clearInterval(recordTimer);
+                        recordTimer = null;
+                        isRecording = false;
+                        micBtn.classList.remove('recording');
+
+                        if (cancelRecording || !audioChunks.length) {
+                            _resetMicUI();
+                            return;
+                        }
+                        const blobType = mediaRecorder.mimeType || 'audio/webm';
+                        const ext = blobType.includes('mp4') ? '.m4a' : (blobType.includes('ogg') ? '.ogg' : '.webm');
+                        await _sendAudioForTranscription(new Blob(audioChunks, { type: blobType }), 'voice_question' + ext);
+                    };
+
+                    mediaRecorder.start(250);
+                    _startRecordingTimer();
+                    return;
+                }
+            } catch (err) {
+                _resetMicUI();
+                if (micStream) { micStream.getTracks().forEach(t => t.stop()); micStream = null; }
+                if (err.name === 'NotAllowedError' || err.name === 'PermissionDeniedError') {
+                    alert('Microphone access was denied. Please allow microphone permission in your browser.');
+                    return;
+                }
+                if (err.name === 'NotFoundError') {
+                    alert('No microphone device found.');
+                    return;
+                }
+                console.warn('Mic capture failed, trying Web Speech API fallback:', err);
+            }
+        }
+
+        // Fallback to browser Web Speech API
+        if (!('webkitSpeechRecognition' in window) && !('SpeechRecognition' in window)) {
+            alert('Voice input requires microphone access in a modern browser.');
+            return;
+        }
+
+        const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+        recognition = new SpeechRecognition();
+        recognition.lang = 'en-IN';
+        recognition.interimResults = true;
+        recognition.continuous = false;
+
+        recognition.onstart = () => {
+            isRecording = true;
+            micBtn.classList.add('recording');
+            questionInput.placeholder = 'Listening...';
+        };
+
+        recognition.onresult = (event) => {
+            let transcript = '';
+            for (let i = 0; i < event.results.length; i++) {
+                transcript += event.results[i][0].transcript;
+            }
+            questionInput.value = transcript;
+        };
+
+        recognition.onend = () => {
+            const hadText = questionInput.value.trim().length > 0;
+            _resetMicUI();
+            if (hadText && !cancelRecording) {
+                if (voiceChatMode && !voiceSelect.value) voiceSelect.value = 'default';
+                askQuestion();
+            }
+        };
+
+        recognition.onerror = (event) => {
+            _resetMicUI();
+            if (event.error !== 'no-speech') console.error('Speech recognition error:', event.error);
+        };
+
+        recognition.start();
+    }
+
+    async function stopMic(cancel = false) {
+        cancelRecording = cancel;
+        if (audioCtx) {
+            isRecording = false;
+            clearInterval(recordTimer);
+            recordTimer = null;
+            micBtn.classList.remove('recording');
+
+            const sampleRate = audioCtx.sampleRate || 48000;
+            try { if (micProcessor) micProcessor.disconnect(); } catch (_) {}
+            try { if (micSource) micSource.disconnect(); } catch (_) {}
+            try { if (micGain) micGain.disconnect(); } catch (_) {}
+            if (micStream) { micStream.getTracks().forEach(t => t.stop()); micStream = null; }
+            try { await audioCtx.close(); } catch (_) {}
+            audioCtx = null;
+            micProcessor = null;
+            micSource = null;
+            micGain = null;
+
+            if (cancel || !pcmChunks.length) {
+                pcmChunks = [];
+                _resetMicUI();
+                return;
+            }
+            const wavBlob = _encodeWav16k(pcmChunks, sampleRate);
+            pcmChunks = [];
+            await _sendAudioForTranscription(wavBlob, 'voice_question.wav');
+        } else if (mediaRecorder && mediaRecorder.state !== 'inactive') {
+            mediaRecorder.stop();
+        } else if (recognition) {
+            recognition.stop();
+            _resetMicUI();
+        } else {
+            _resetMicUI();
+        }
+    }
+
+    document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && isRecording) stopMic(true);
+    });
+
+    // ---- Ask Question ----
+    async function askQuestion() {
+        const question = questionInput.value.trim();
+        if (!question) return;
+        if (isRecording) stopMic();
+
+        emptyState.style.display = 'none';
+        askBtn.disabled = true;
+        questionInput.value = '';
+
+        const selectedVoice = voiceSelect.value;
+        const selectedMode = searchMode.value;
+
+        const entry = document.createElement('div');
+        entry.className = 'chat-entry';
+        entry.innerHTML = `
+            <div class="chat-question"><div class="bubble">${escHtml(question)}</div></div>
+            <div class="chat-answer">
+                <div class="avatar">OQ</div>
+                <div class="content">
+                    <div class="thinking">
+                        <div class="thinking-dots"><span></span><span></span><span></span></div>
+                        ${selectedVoice ? 'Searching and generating audio...' : 'Searching files & web...'}
+                    </div>
+                </div>
+            </div>`;
+        chatArea.appendChild(entry);
+        const ansBox = entry.querySelector('.content');
+        chatArea.scrollTop = chatArea.scrollHeight;
+
+        try {
+            const body = { question, mode: selectedMode };
+            if (selectedVoice) body.voice = selectedVoice;
+
+            const res = await fetch('/ask', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(body),
+            });
+            const data = await res.json();
+
+            if (!res.ok) { ansBox.innerHTML = `<div class="error-msg">${data.detail}</div>`; return; }
+
+            const tags = (data.sources || []).map(s => {
+                if (s.type === 'web' && s.url) {
+                    return `<a class="source-tag web-link" href="${escHtml(s.url)}" target="_blank" rel="noopener noreferrer">Web: ${escHtml(s.title || s.url)}</a>`;
+                }
+                return `<span class="source-tag">${escHtml(s.filename || 'File')} <span class="page">p.${s.page_number || 1}</span></span>`;
+            }).join('');
+
+            let playHtml = '';
+            if (data.audio_base64) {
+                playHtml = `<button class="play-btn" onclick="playAudio(this, '${data.audio_base64}')">&#9654; Play</button>`;
+            }
+
+            ansBox.innerHTML = `
+                <div class="answer-text">${escHtml(data.answer)}</div>
+                <div class="answer-footer">${tags} ${playHtml}</div>`;
+
+            // Auto-play if voice was selected
+            if (data.audio_base64) {
+                const btn = ansBox.querySelector('.play-btn');
+                playAudio(btn, data.audio_base64);
+            }
+        } catch(err) {
+            ansBox.innerHTML = `<div class="error-msg">Something went wrong: ${escHtml(err.message)}</div>`;
+        } finally {
+            askBtn.disabled = false;
+            chatArea.scrollTop = chatArea.scrollHeight;
+        }
+    }
+
+    // ---- Audio Playback ----
+    let currentAudio = null;
+
+    function playAudio(btn, b64) {
+        if (currentAudio) { currentAudio.pause(); document.querySelectorAll('.play-btn.playing').forEach(b => b.classList.remove('playing')); }
+
+        const audio = new Audio('data:audio/wav;base64,' + b64);
+        currentAudio = audio;
+        btn.classList.add('playing');
+        btn.innerHTML = '&#9646;&#9646; Playing';
+
+        audio.onended = () => { btn.classList.remove('playing'); btn.innerHTML = '&#9654; Play'; currentAudio = null; };
+        audio.onerror = () => { btn.classList.remove('playing'); btn.innerHTML = '&#9654; Play'; };
+        audio.play();
+    }
+
+    // ---- Voice Training ----
+    function addSamplesToVoice(name) {
+        document.getElementById('voiceName').value = name;
+        voiceFileInput.click();
+    }
+
+    voiceFileInput.addEventListener('change', async () => {
+        const files = Array.from(voiceFileInput.files);
+        const name = document.getElementById('voiceName').value.trim();
+        if (!files.length) return;
+        if (!name) { alert('Enter a name for the voice profile.'); voiceFileInput.value = ''; return; }
+
+        const trainBtn = document.getElementById('trainBtn');
+        trainBtn.disabled = true;
+        trainBtn.textContent = `Training (${files.length})...`;
+
+        const formData = new FormData();
+        formData.append('name', name);
+        files.forEach(file => formData.append('files', file));
+
+        try {
+            const res = await fetch('/voices/train', { method: 'POST', body: formData });
+            const data = await res.json();
+            if (!res.ok) { alert(data.detail || 'Training failed'); return; }
+            document.getElementById('voiceName').value = '';
+            await loadVoices(name);
+        } catch(err) {
+            alert('Training failed: ' + err.message);
+        } finally {
+            trainBtn.disabled = false;
+            trainBtn.textContent = 'Train';
+            voiceFileInput.value = '';
+        }
+    });
+
+    async function loadVoices(preferredVoice = null) {
+        try {
+            const res = await fetch('/voices');
+            const data = await res.json();
+            const prevSelected = preferredVoice || voiceSelect.value;
+            voiceList.innerHTML = '';
+
+            // Reset dropdown, keep first two options
+            voiceSelect.innerHTML = '<option value="">None (text only)</option><option value="default">Default voice</option>';
+
+            data.voices.forEach(v => {
+                const count = v.sample_count || 1;
+                const countLabel = count === 1 ? '1 clip' : `${count} clips`;
+
+                const item = document.createElement('div');
+                item.className = 'voice-item';
+
+                const left = document.createElement('span');
+                left.innerHTML = `<span class="vname">${escHtml(v.name)}</span><span class="vmeta">(${countLabel})</span>`;
+
+                const actions = document.createElement('span');
+                actions.className = 'vactions';
+
+                const addBtn = document.createElement('button');
+                addBtn.className = 'vadd';
+                addBtn.textContent = '+ clips';
+                addBtn.title = 'Add more audio clips to this profile';
+                addBtn.onclick = () => addSamplesToVoice(v.name);
+
+                const delBtn = document.createElement('button');
+                delBtn.className = 'vdel';
+                delBtn.textContent = 'x';
+                delBtn.title = 'Delete';
+                delBtn.onclick = () => delVoice(v.name);
+
+                actions.appendChild(addBtn);
+                actions.appendChild(delBtn);
+                item.appendChild(left);
+                item.appendChild(actions);
+                voiceList.appendChild(item);
+
+                const opt = document.createElement('option');
+                opt.value = v.name;
+                opt.textContent = v.name;
+                voiceSelect.appendChild(opt);
+            });
+
+            if (Array.from(voiceSelect.options).some(o => o.value === prevSelected)) {
+                voiceSelect.value = prevSelected;
+            }
+        } catch(e) {}
+    }
+
+    async function delVoice(name) {
+        if (!confirm(`Delete voice profile "${name}"?`)) return;
+        await fetch(`/voices/${name}`, { method: 'DELETE' });
+        loadVoices();
+    }
+
+    // ---- Reset ----
+    async function resetAll() {
+        if (!confirm('Clear all uploaded files?')) return;
+        await fetch('/reset', { method: 'DELETE' });
+        fileList.innerHTML = '';
+        chatArea.innerHTML = `<div class="empty-state" id="emptyState">
+            <div class="empty-icon">?</div>
+            <p>Ask any question right away via text or microphone, or upload PDFs/files in the sidebar to query your own documents.</p>
+        </div>`;
+    }
+
+    function escHtml(str) { const d = document.createElement('div'); d.textContent = str; return d.innerHTML; }
+
+    // Load voices on page load
+    loadVoices();
+</script>
+</body>
+</html>

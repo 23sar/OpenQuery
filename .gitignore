@@ -1,0 +1,27 @@
+# Byte-compiled / optimized / DLL files
+__pycache__/
+*.py[cod]
+*$py.class
+
+# OS & Editor
+.DS_Store
+
+# Environment
+.env
+venv/
+
+# Runtime uploads, generated audio, and trained voice profiles
+uploads/*
+!uploads/.gitkeep
+voices/*
+!voices/.gitkeep
+audio_output/*
+!audio_output/.gitkeep
+
+# External voice repositories & checkpoints (cloned during setup)
+OpenVoice/
+MeloTTS/
+
+# FAISS index
+*.faiss
+*.pkl
