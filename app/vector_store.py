@@ -11,10 +11,11 @@ _model = None
 
 
 def get_embedding_model() -> SentenceTransformer:
-    """Lazily load and cache the embedding model."""
+    """Lazily load and cache the embedding model on GPU when available."""
     global _model
     if _model is None:
-        _model = SentenceTransformer("all-MiniLM-L6-v2")
+        device = "cuda" if torch.cuda.is_available() else "cpu"
+        _model = SentenceTransformer("all-MiniLM-L6-v2", device=device)
     return _model
 
 

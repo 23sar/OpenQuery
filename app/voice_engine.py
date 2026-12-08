@@ -364,13 +364,41 @@ def list_voices() -> list:
     return voices
 
 
-def get_stt_model():
-    """Lazy-load faster-whisper STT model on CPU."""
-    global _stt_model
-    if _stt_model is None:
+_stt_device = None
+
+
+def _register_torch_cuda_dlls():
+    """Ensure PyTorch's bundled CUDA DLL directory is searchable on Windows."""
+    if os.name == "nt" and torch.cuda.is_available():
+        torch_lib = Path(torch.__file__).parent / "lib"
+        if torch_lib.exists():
+            os.environ["PATH"] = str(torch_lib) + os.pathsep + os.environ.get("PATH", "")
+            if hasattr(os, "add_dll_directory"):
+                try:
+                    os.add_dll_directory(str(torch_lib))
+                except OSError:
+                    pass
+
+
+def get_stt_model(force_cpu: bool = False):
+    """Lazy-load faster-whisper STT model on GPU when available, else CPU."""
+    global _stt_model, _stt_device
+    if _stt_model is None or (force_cpu and _stt_device != "cpu"):
         from faster_whisper import WhisperModel
 
+        use_cuda = (not force_cpu) and torch.cuda.is_available()
+        if use_cuda:
+            _register_torch_cuda_dlls()
+            try:
+                _stt_model = WhisperModel("base", device="cuda", compute_type="float16")
+                _stt_device = "cuda"
+                print("faster-whisper (base) loaded on cuda (float16)")
+                return _stt_model
+            except Exception as exc:
+                print(f"faster-whisper CUDA init failed ({exc}), falling back to cpu")
+
         _stt_model = WhisperModel("base", device="cpu", compute_type="int8")
+        _stt_device = "cpu"
         print("faster-whisper (base) loaded on cpu")
     return _stt_model
 
@@ -380,9 +408,33 @@ def transcribe_audio(audio_path: str) -> str:
     samples, _ = _decode_audio_with_pyav(audio_path, target_sr=16000)
     if samples.size == 0:
         return ""
+    peak = float(np.max(np.abs(samples)))
+    if peak < 1e-4:
+        return ""
+    if peak < 0.2:
+        samples = (samples * min(0.5 / peak, 10.0)).astype(np.float32)
+
     model = get_stt_model()
-    segments, _ = model.transcribe(samples, language="en")
-    return " ".join(seg.text.strip() for seg in segments if seg.text.strip()).strip()
+    try:
+        segments, _ = model.transcribe(
+            samples,
+            language="en",
+            vad_filter=True,
+            vad_parameters={"min_silence_duration_ms": 500},
+        )
+        return " ".join(seg.text.strip() for seg in segments if seg.text.strip()).strip()
+    except Exception as exc:
+        if _stt_device == "cuda":
+            print(f"faster-whisper CUDA transcription failed ({exc}), falling back to cpu")
+            model = get_stt_model(force_cpu=True)
+            segments, _ = model.transcribe(
+                samples,
+                language="en",
+                vad_filter=True,
+                vad_parameters={"min_silence_duration_ms": 500},
+            )
+            return " ".join(seg.text.strip() for seg in segments if seg.text.strip()).strip()
+        raise
 
 
 def delete_voice(name: str) -> bool:

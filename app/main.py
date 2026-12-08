@@ -93,7 +93,7 @@ class StatusResponse(BaseModel):
 async def home():
     """Serve the frontend."""
     index_path = static_dir / "index.html"
-    return HTMLResponse(content=index_path.read_text())
+    return HTMLResponse(content=index_path.read_text(encoding="utf-8"))
 
 
 @app.get("/favicon.ico", include_in_schema=False)

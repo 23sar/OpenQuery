@@ -3,25 +3,219 @@
 <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>OpenQuery — Open Query Platform (Files, Web & Voice)</title>
-    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='20' fill='%231a1a2e'/><text x='50' y='68' font-size='60' text-anchor='middle' fill='%23e94560'>D</text></svg>" />
+    <meta name="color-scheme" content="light dark" />
+    <script>
+        try {
+            document.querySelector('meta[name="color-scheme"]').content = localStorage.getItem('color-scheme') ?? 'light dark';
+        } catch (_) {}
+    </script>
+    <title>OpenQuery — Open Query Platform (Files, Web &amp; Voice)</title>
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='20' fill='%231a1a2e'/><text x='50' y='66' font-size='44' font-weight='bold' text-anchor='middle' fill='%23e94560'>OQ</text></svg>" />
     <style>
+        :root {
+            color-scheme: light dark;
+
+            /* Light palette ("normal mode") */
+            --bg-app-light: #f5f7fb;
+            --bg-sidebar-light: #ffffff;
+            --bg-surface-light: #ffffff;
+            --bg-subtle-light: #eef2f7;
+            --bg-header-light: rgba(255, 255, 255, 0.9);
+            --border-light: #94a3b8;
+            --border-subtle-light: #cbd5e1;
+            --text-primary-light: #0f172a;
+            --text-secondary-light: #334155;
+            --text-muted-light: #475569;
+            --accent-light: #d62849;
+            --accent-hover-light: #b91c3a;
+            --accent-tint-light: rgba(214, 40, 73, 0.1);
+            --accent-text-light: #b91c3a;
+            --link-text-light: #1d4ed8;
+            --link-bg-light: #eff6ff;
+            --link-border-light: #60a5fa;
+            --success-light: #15803d;
+            --warning-light: #b45309;
+            --danger-light: #b91c3a;
+            --danger-bg-light: rgba(185, 28, 58, 0.08);
+            --avatar-bg-light: #e2e8f0;
+            --scrollbar-track-light: #e2e8f0;
+            --scrollbar-thumb-light: #64748b;
+
+            /* Dark palette */
+            --bg-app-dark: #1a1a2e;
+            --bg-sidebar-dark: #16213e;
+            --bg-surface-dark: #16213e;
+            --bg-subtle-dark: rgba(15, 52, 96, 0.45);
+            --bg-header-dark: rgba(22, 33, 62, 0.72);
+            --border-dark: #335c99;
+            --border-subtle-dark: #1e3a6e;
+            --text-primary-dark: #edf2f7;
+            --text-secondary-dark: #cbd5e1;
+            --text-muted-dark: #94a3b8;
+            --accent-dark: #e94560;
+            --accent-hover-dark: #c73a52;
+            --accent-tint-dark: rgba(233, 69, 96, 0.18);
+            --accent-text-dark: #ff6b81;
+            --link-text-dark: #93c5fd;
+            --link-bg-dark: rgba(29, 78, 216, 0.16);
+            --link-border-dark: #3b82f6;
+            --success-dark: #4ade80;
+            --warning-dark: #fbbf24;
+            --danger-dark: #f87171;
+            --danger-bg-dark: rgba(248, 113, 113, 0.12);
+            --avatar-bg-dark: #0f3460;
+            --scrollbar-track-dark: #16213e;
+            --scrollbar-thumb-dark: #4b6584;
+
+            /* Default light values for browsers without light-dark() */
+            --bg-app: var(--bg-app-light);
+            --bg-sidebar: var(--bg-sidebar-light);
+            --bg-surface: var(--bg-surface-light);
+            --bg-subtle: var(--bg-subtle-light);
+            --bg-header: var(--bg-header-light);
+            --border: var(--border-light);
+            --border-subtle: var(--border-subtle-light);
+            --text-primary: var(--text-primary-light);
+            --text-secondary: var(--text-secondary-light);
+            --text-muted: var(--text-muted-light);
+            --accent: var(--accent-light);
+            --accent-hover: var(--accent-hover-light);
+            --accent-tint: var(--accent-tint-light);
+            --accent-text: var(--accent-text-light);
+            --link-text: var(--link-text-light);
+            --link-bg: var(--link-bg-light);
+            --link-border: var(--link-border-light);
+            --success: var(--success-light);
+            --warning: var(--warning-light);
+            --danger: var(--danger-light);
+            --danger-bg: var(--danger-bg-light);
+            --avatar-bg: var(--avatar-bg-light);
+            --scrollbar-track: var(--scrollbar-track-light);
+            --scrollbar-thumb: var(--scrollbar-thumb-light);
+
+            &:has(> head > meta[name="color-scheme"][content="dark"]) {
+                color-scheme: dark;
+                --bg-app: var(--bg-app-dark);
+                --bg-sidebar: var(--bg-sidebar-dark);
+                --bg-surface: var(--bg-surface-dark);
+                --bg-subtle: var(--bg-subtle-dark);
+                --bg-header: var(--bg-header-dark);
+                --border: var(--border-dark);
+                --border-subtle: var(--border-subtle-dark);
+                --text-primary: var(--text-primary-dark);
+                --text-secondary: var(--text-secondary-dark);
+                --text-muted: var(--text-muted-dark);
+                --accent: var(--accent-dark);
+                --accent-hover: var(--accent-hover-dark);
+                --accent-tint: var(--accent-tint-dark);
+                --accent-text: var(--accent-text-dark);
+                --link-text: var(--link-text-dark);
+                --link-bg: var(--link-bg-dark);
+                --link-border: var(--link-border-dark);
+                --success: var(--success-dark);
+                --warning: var(--warning-dark);
+                --danger: var(--danger-dark);
+                --danger-bg: var(--danger-bg-dark);
+                --avatar-bg: var(--avatar-bg-dark);
+                --scrollbar-track: var(--scrollbar-track-dark);
+                --scrollbar-thumb: var(--scrollbar-thumb-dark);
+            }
+
+            &:has(> head > meta[name="color-scheme"][content="light"]) {
+                color-scheme: light;
+            }
+        }
+
+        @media (prefers-color-scheme: dark) {
+            :root:has(> head > meta[name="color-scheme"][content="light dark"]) {
+                --bg-app: var(--bg-app-dark);
+                --bg-sidebar: var(--bg-sidebar-dark);
+                --bg-surface: var(--bg-surface-dark);
+                --bg-subtle: var(--bg-subtle-dark);
+                --bg-header: var(--bg-header-dark);
+                --border: var(--border-dark);
+                --border-subtle: var(--border-subtle-dark);
+                --text-primary: var(--text-primary-dark);
+                --text-secondary: var(--text-secondary-dark);
+                --text-muted: var(--text-muted-dark);
+                --accent: var(--accent-dark);
+                --accent-hover: var(--accent-hover-dark);
+                --accent-tint: var(--accent-tint-dark);
+                --accent-text: var(--accent-text-dark);
+                --link-text: var(--link-text-dark);
+                --link-bg: var(--link-bg-dark);
+                --link-border: var(--link-border-dark);
+                --success: var(--success-dark);
+                --warning: var(--warning-dark);
+                --danger: var(--danger-dark);
+                --danger-bg: var(--danger-bg-dark);
+                --avatar-bg: var(--avatar-bg-dark);
+                --scrollbar-track: var(--scrollbar-track-dark);
+                --scrollbar-thumb: var(--scrollbar-thumb-dark);
+            }
+        }
+
+        @supports (color: light-dark(white, black)) {
+            :root {
+                --bg-app: light-dark(var(--bg-app-light), var(--bg-app-dark));
+                --bg-sidebar: light-dark(var(--bg-sidebar-light), var(--bg-sidebar-dark));
+                --bg-surface: light-dark(var(--bg-surface-light), var(--bg-surface-dark));
+                --bg-subtle: light-dark(var(--bg-subtle-light), var(--bg-subtle-dark));
+                --bg-header: light-dark(var(--bg-header-light), var(--bg-header-dark));
+                --border: light-dark(var(--border-light), var(--border-dark));
+                --border-subtle: light-dark(var(--border-subtle-light), var(--border-subtle-dark));
+                --text-primary: light-dark(var(--text-primary-light), var(--text-primary-dark));
+                --text-secondary: light-dark(var(--text-secondary-light), var(--text-secondary-dark));
+                --text-muted: light-dark(var(--text-muted-light), var(--text-muted-dark));
+                --accent: light-dark(var(--accent-light), var(--accent-dark));
+                --accent-hover: light-dark(var(--accent-hover-light), var(--accent-hover-dark));
+                --accent-tint: light-dark(var(--accent-tint-light), var(--accent-tint-dark));
+                --accent-text: light-dark(var(--accent-text-light), var(--accent-text-dark));
+                --link-text: light-dark(var(--link-text-light), var(--link-text-dark));
+                --link-bg: light-dark(var(--link-bg-light), var(--link-bg-dark));
+                --link-border: light-dark(var(--link-border-light), var(--link-border-dark));
+                --success: light-dark(var(--success-light), var(--success-dark));
+                --warning: light-dark(var(--warning-light), var(--warning-dark));
+                --danger: light-dark(var(--danger-light), var(--danger-dark));
+                --danger-bg: light-dark(var(--danger-bg-light), var(--danger-bg-dark));
+                --avatar-bg: light-dark(var(--avatar-bg-light), var(--avatar-bg-dark));
+                --scrollbar-track: light-dark(var(--scrollbar-track-light), var(--scrollbar-track-dark));
+                --scrollbar-thumb: light-dark(var(--scrollbar-thumb-light), var(--scrollbar-thumb-dark));
+            }
+        }
+
+        html {
+            accent-color: var(--accent);
+            scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
+        }
+
+        @supports not (scrollbar-color: auto) {
+            ::-webkit-scrollbar { width: 10px; height: 10px; }
+            ::-webkit-scrollbar-track { background: var(--scrollbar-track); }
+            ::-webkit-scrollbar-thumb { background: var(--scrollbar-thumb); border-radius: 5px; }
+        }
+
         * { margin: 0; padding: 0; box-sizing: border-box; }
 
         body {
             font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
-            background: #1a1a2e;
-            color: #e0e0e0;
+            background: var(--bg-app);
+            color: var(--text-primary);
             min-height: 100vh;
             display: flex;
+        }
+
+        button:focus-visible, select:focus-visible, input:focus-visible, a:focus-visible {
+            outline: 2px solid var(--accent);
+            outline-offset: 2px;
         }
 
         /* --- Sidebar --- */
         .sidebar {
             width: 320px;
             min-width: 320px;
-            background: #16213e;
-            border-right: 1px solid #0f3460;
+            background: var(--bg-sidebar);
+            border-right: 1px solid var(--border-subtle);
             display: flex;
             flex-direction: column;
             height: 100vh;
@@ -31,19 +225,19 @@
 
         .sidebar-header {
             padding: 24px 20px 16px;
-            border-bottom: 1px solid #0f3460;
+            border-bottom: 1px solid var(--border-subtle);
         }
 
         .sidebar-header h1 {
             font-size: 1.3rem;
-            color: #e94560;
+            color: var(--accent-text);
             font-weight: 700;
             letter-spacing: -0.5px;
         }
 
         .sidebar-header p {
             font-size: 0.75rem;
-            color: #7a7a9e;
+            color: var(--text-muted);
             margin-top: 4px;
             text-transform: uppercase;
             letter-spacing: 1px;
@@ -51,46 +245,42 @@
 
         .sidebar-section {
             padding: 16px 20px;
-            border-bottom: 1px solid #0f3460;
+            border-bottom: 1px solid var(--border-subtle);
         }
 
         .sidebar-section h2 {
             font-size: 0.8rem;
-            color: #7a7a9e;
+            color: var(--text-muted);
             text-transform: uppercase;
             letter-spacing: 1px;
             margin-bottom: 12px;
         }
 
         .upload-area {
-            border: 1.5px dashed #0f3460;
+            border: 1.5px dashed var(--border);
             border-radius: 10px;
             padding: 20px 16px;
             text-align: center;
             cursor: pointer;
-            transition: all 0.25s;
-            background: rgba(15, 52, 96, 0.2);
+            transition: border-color 0.2s, background-color 0.2s;
+            background: var(--bg-subtle);
         }
 
-        .upload-area:hover {
-            border-color: #e94560;
-            background: rgba(233, 69, 96, 0.05);
-        }
-
+        .upload-area:hover,
         .upload-area.dragover {
-            border-color: #e94560;
-            background: rgba(233, 69, 96, 0.1);
+            border-color: var(--accent);
+            background: var(--accent-tint);
         }
 
         .upload-area .upload-icon {
             width: 32px; height: 32px; margin: 0 auto 8px;
-            border: 2px solid #0f3460; border-radius: 8px;
+            border: 2px solid var(--border); border-radius: 8px;
             display: flex; align-items: center; justify-content: center;
-            font-size: 1rem; color: #e94560;
+            font-size: 1rem; color: var(--accent-text);
         }
 
-        .upload-area p { font-size: 0.82rem; color: #7a7a9e; }
-        .upload-area p strong { color: #e94560; }
+        .upload-area p { font-size: 0.82rem; color: var(--text-muted); }
+        .upload-area p strong { color: var(--accent-text); }
 
         #fileInput, #voiceFileInput { display: none; }
 
@@ -99,8 +289,8 @@
         .file-item {
             display: flex; align-items: center; gap: 10px;
             padding: 8px 12px;
-            background: rgba(15, 52, 96, 0.3);
-            border: 1px solid #0f3460;
+            background: var(--bg-subtle);
+            border: 1px solid var(--border-subtle);
             border-radius: 8px;
             margin-bottom: 6px;
             font-size: 0.82rem;
@@ -108,16 +298,16 @@
 
         .file-item .dot {
             width: 8px; height: 8px; border-radius: 50%;
-            background: #27ae60; flex-shrink: 0;
+            background: var(--success); flex-shrink: 0;
         }
-        .file-item .dot.loading { background: #f39c12; }
-        .file-item .dot.error { background: #e74c3c; }
+        .file-item .dot.loading { background: var(--warning); }
+        .file-item .dot.error { background: var(--danger); }
         .file-item .file-info { flex: 1; min-width: 0; }
         .file-item .file-info .name {
-            font-weight: 600; color: #e0e0e0;
+            font-weight: 600; color: var(--text-primary);
             white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
         }
-        .file-item .file-info .meta { color: #7a7a9e; font-size: 0.72rem; margin-top: 2px; }
+        .file-item .file-info .meta { color: var(--text-muted); font-size: 0.72rem; margin-top: 2px; }
 
         /* Voice Training */
         .voice-train-row {
@@ -125,92 +315,139 @@
         }
         .voice-train-row input[type="text"] {
             flex: 1; padding: 8px 12px;
-            background: rgba(15,52,96,0.3); border: 1px solid #0f3460;
-            border-radius: 6px; color: #e0e0e0; font-size: 0.82rem; outline: none;
+            background: var(--bg-surface); border: 1px solid var(--border);
+            border-radius: 6px; color: var(--text-primary); font-size: 0.82rem; outline: none;
         }
-        .voice-train-row input[type="text"]::placeholder { color: #4a4a6e; }
+        .voice-train-row input[type="text"]::placeholder { color: var(--text-muted); }
+        .voice-hint { font-size: 0.72rem; color: var(--text-muted); }
 
         .btn-sm {
             padding: 8px 14px;
-            background: #e94560; color: white; border: none;
-            border-radius: 6px; font-size: 0.78rem; cursor: pointer;
+            background: var(--accent); color: #ffffff; border: none;
+            border-radius: 6px; font-size: 0.78rem; font-weight: 600; cursor: pointer;
             white-space: nowrap;
         }
-        .btn-sm:hover { background: #c73a52; }
-        .btn-sm:disabled { background: #4a4a6e; cursor: not-allowed; }
+        .btn-sm:hover { background: var(--accent-hover); }
+        .btn-sm:disabled { opacity: 0.55; cursor: not-allowed; }
         .btn-sm.outline {
-            background: transparent; border: 1px solid #0f3460; color: #7a7a9e;
+            background: transparent; border: 1px solid var(--border); color: var(--text-secondary);
         }
-        .btn-sm.outline:hover { border-color: #e94560; color: #e94560; }
+        .btn-sm.outline:hover { border-color: var(--accent); color: var(--accent-text); }
 
         .voice-list { margin-top: 8px; }
         .voice-item {
             display: flex; justify-content: space-between; align-items: center;
-            padding: 6px 10px; background: rgba(15,52,96,0.3);
-            border: 1px solid #0f3460; border-radius: 6px;
+            padding: 6px 10px; background: var(--bg-subtle);
+            border: 1px solid var(--border-subtle); border-radius: 6px;
             margin-bottom: 4px; font-size: 0.78rem;
         }
-        .voice-item .vname { color: #e0e0e0; font-weight: 500; }
-        .voice-item .vmeta { color: #7a7a9e; font-size: 0.7rem; margin-left: 6px; }
+        .voice-item .vname { color: var(--text-primary); font-weight: 500; }
+        .voice-item .vmeta { color: var(--text-muted); font-size: 0.7rem; margin-left: 6px; }
         .voice-item .vactions { display: flex; align-items: center; gap: 6px; }
         .voice-item .vadd {
-            background: none; border: 1px solid #0f3460; color: #7a7a9e;
-            border-radius: 4px; padding: 1px 6px; cursor: pointer; font-size: 0.72rem;
+            background: var(--bg-surface); border: 1px solid var(--border); color: var(--text-secondary);
+            border-radius: 4px; padding: 2px 6px; cursor: pointer; font-size: 0.72rem;
         }
-        .voice-item .vadd:hover { border-color: #e94560; color: #e94560; }
+        .voice-item .vadd:hover { border-color: var(--accent); color: var(--accent-text); }
         .voice-item .vdel {
-            background: none; border: none; color: #7a7a9e;
-            cursor: pointer; font-size: 0.85rem;
+            background: none; border: none; color: var(--text-muted);
+            cursor: pointer; font-size: 0.9rem; padding: 0 4px;
         }
-        .voice-item .vdel:hover { color: #e74c3c; }
+        .voice-item .vdel:hover { color: var(--danger); }
 
         /* Voice Selector */
         .voice-select-row {
             display: flex; align-items: center; gap: 8px; margin-top: 10px;
         }
-        .voice-select-row label { font-size: 0.78rem; color: #7a7a9e; white-space: nowrap; }
+        .voice-select-row label { font-size: 0.78rem; color: var(--text-secondary); white-space: nowrap; }
         .voice-select-row select {
             flex: 1; padding: 6px 10px;
-            background: rgba(15,52,96,0.3); border: 1px solid #0f3460;
-            border-radius: 6px; color: #e0e0e0; font-size: 0.82rem; outline: none;
+            background: var(--bg-surface); border: 1px solid var(--border);
+            border-radius: 6px; color: var(--text-primary); font-size: 0.82rem; outline: none;
         }
 
         .sidebar-footer {
             padding: 12px 20px;
-            border-top: 1px solid #0f3460;
+            border-top: 1px solid var(--border-subtle);
             margin-top: auto;
         }
 
         .clear-btn {
             width: 100%; padding: 8px;
-            background: transparent; color: #7a7a9e;
-            border: 1px solid #0f3460; border-radius: 6px;
+            background: transparent; color: var(--text-secondary);
+            border: 1px solid var(--border); border-radius: 6px;
             cursor: pointer; font-size: 0.78rem;
         }
-        .clear-btn:hover { border-color: #e74c3c; color: #e74c3c; }
+        .clear-btn:hover { border-color: var(--danger); color: var(--danger); }
 
         /* --- Main Area --- */
         .main {
-            flex: 1; display: flex; flex-direction: column; height: 100vh;
+            flex: 1; display: flex; flex-direction: column; height: 100vh; min-width: 0;
         }
 
         .main-header {
-            padding: 18px 32px;
-            border-bottom: 1px solid rgba(15, 52, 96, 0.5);
-            background: rgba(22, 33, 62, 0.4);
+            padding: 16px 32px;
+            border-bottom: 1px solid var(--border-subtle);
+            background: var(--bg-header);
             display: flex; align-items: center; justify-content: space-between; gap: 16px;
+            flex-wrap: wrap;
         }
-        .main-header h2 { font-size: 1rem; color: #e0e0e0; font-weight: 600; }
-        .main-header p { font-size: 0.8rem; color: #7a7a9e; margin-top: 2px; }
+        .main-header h2 { font-size: 1rem; color: var(--text-primary); font-weight: 600; }
+        .main-header p { font-size: 0.8rem; color: var(--text-muted); margin-top: 2px; }
 
-        .voice-chat-toggle {
-            padding: 6px 14px; border-radius: 20px;
-            background: rgba(15, 52, 96, 0.4); border: 1px solid #0f3460;
-            color: #7a7a9e; font-size: 0.78rem; cursor: pointer; white-space: nowrap;
+        .header-controls { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+
+        .mode-select {
+            padding: 6px 10px; border-radius: 20px;
+            background: var(--bg-surface); border: 1px solid var(--border);
+            color: var(--text-primary); font-size: 0.78rem; outline: none; cursor: pointer;
         }
-        .voice-chat-toggle:hover { border-color: #e94560; color: #e0e0e0; }
-        .voice-chat-toggle.active {
-            background: rgba(233, 69, 96, 0.18); border-color: #e94560; color: #e94560;
+
+        .pill-btn {
+            padding: 6px 12px; border-radius: 20px;
+            background: var(--bg-surface); border: 1px solid var(--border);
+            color: var(--text-secondary); font-size: 0.78rem; cursor: pointer;
+            white-space: nowrap; display: inline-flex; align-items: center; gap: 5px;
+        }
+        .pill-btn:hover { border-color: var(--accent); color: var(--text-primary); }
+        .pill-btn.active {
+            background: var(--accent-tint); border-color: var(--accent); color: var(--accent-text);
+            font-weight: 600;
+        }
+
+        .stop-audio-header-btn {
+            padding: 6px 12px; border-radius: 20px;
+            background: var(--danger-bg); border: 1px solid var(--danger);
+            color: var(--danger); font-size: 0.78rem; font-weight: 600;
+            cursor: pointer; white-space: nowrap;
+            display: none; align-items: center; gap: 5px;
+        }
+        .stop-audio-header-btn.visible { display: inline-flex; }
+        .stop-audio-header-btn:hover { filter: brightness(0.95); }
+
+        /* Theme toggle icon/label visibility driven by CSS color-scheme state */
+        .theme-to-light { display: none; }
+        .theme-to-dark { display: inline-flex; align-items: center; gap: 5px; }
+
+        @media (prefers-color-scheme: dark) {
+            :root:has(> head > meta[name="color-scheme"][content="light dark"]) .theme-to-light {
+                display: inline-flex; align-items: center; gap: 5px;
+            }
+            :root:has(> head > meta[name="color-scheme"][content="light dark"]) .theme-to-dark {
+                display: none;
+            }
+        }
+        :root:has(> head > meta[name="color-scheme"][content="dark"]) .theme-to-light {
+            display: inline-flex; align-items: center; gap: 5px;
+        }
+        :root:has(> head > meta[name="color-scheme"][content="dark"]) .theme-to-dark {
+            display: none;
+        }
+        :root:has(> head > meta[name="color-scheme"][content="light"]) .theme-to-light {
+            display: none;
+        }
+        :root:has(> head > meta[name="color-scheme"][content="light"]) .theme-to-dark {
+            display: inline-flex; align-items: center; gap: 5px;
         }
 
         /* Chat */
@@ -221,33 +458,34 @@
         .empty-state {
             display: flex; flex-direction: column;
             align-items: center; justify-content: center;
-            height: 100%; color: #7a7a9e; text-align: center;
+            height: 100%; color: var(--text-muted); text-align: center;
         }
-        .empty-state .empty-icon { font-size: 2.5rem; margin-bottom: 12px; opacity: 0.4; }
-        .empty-state p { font-size: 0.9rem; max-width: 340px; line-height: 1.5; }
+        .empty-state .empty-icon { font-size: 2.5rem; margin-bottom: 12px; opacity: 0.55; }
+        .empty-state p { font-size: 0.9rem; max-width: 360px; line-height: 1.5; }
 
         .chat-entry { margin-bottom: 28px; }
 
         .chat-question { display: flex; justify-content: flex-end; margin-bottom: 14px; }
         .chat-question .bubble {
-            background: #e94560; color: white;
+            background: var(--accent); color: #ffffff;
             padding: 10px 16px; border-radius: 12px 12px 2px 12px;
             max-width: 70%; font-size: 0.9rem; line-height: 1.5;
         }
 
         .chat-answer { display: flex; gap: 10px; }
         .chat-answer .avatar {
-            width: 28px; height: 28px; background: #0f3460;
+            width: 28px; height: 28px; background: var(--avatar-bg);
+            border: 1px solid var(--border-subtle);
             border-radius: 6px; display: flex; align-items: center; justify-content: center;
-            font-size: 0.75rem; color: #e94560; flex-shrink: 0;
+            font-size: 0.75rem; color: var(--accent-text); flex-shrink: 0;
             font-weight: 700; margin-top: 2px;
         }
         .chat-answer .content { flex: 1; min-width: 0; }
         .chat-answer .answer-text {
-            background: #16213e; border: 1px solid #0f3460;
+            background: var(--bg-surface); border: 1px solid var(--border-subtle);
             border-radius: 2px 12px 12px 12px;
             padding: 14px 18px; font-size: 0.88rem;
-            line-height: 1.7; white-space: pre-wrap; color: #d0d0d0;
+            line-height: 1.7; white-space: pre-wrap; color: var(--text-primary);
         }
         .chat-answer .answer-footer {
             margin-top: 8px; display: flex; flex-wrap: wrap; gap: 6px; align-items: center;
@@ -256,42 +494,50 @@
         .source-tag {
             display: inline-flex; align-items: center; gap: 6px;
             padding: 4px 10px;
-            background: rgba(15, 52, 96, 0.4);
-            border: 1px solid #0f3460;
-            border-radius: 20px; font-size: 0.7rem; color: #7a7a9e;
+            background: var(--bg-subtle);
+            border: 1px solid var(--border-subtle);
+            border-radius: 20px; font-size: 0.72rem; color: var(--text-secondary);
             text-decoration: none;
         }
-        .source-tag .page { color: #e94560; font-weight: 600; }
-        .source-tag.web-link { color: #9ec5fe; border-color: #1d4ed8; }
-        .source-tag.web-link:hover { border-color: #60a5fa; color: #ffffff; }
-
-        .header-controls { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-        .mode-select {
-            padding: 6px 10px; border-radius: 20px;
-            background: rgba(15, 52, 96, 0.4); border: 1px solid #0f3460;
-            color: #e0e0e0; font-size: 0.78rem; outline: none; cursor: pointer;
+        .source-tag .page { color: var(--accent-text); font-weight: 600; }
+        .source-tag.web-link {
+            color: var(--link-text);
+            background: var(--link-bg);
+            border-color: var(--link-border);
         }
+        .source-tag.web-link:hover { border-color: var(--accent); }
 
-        /* Play button */
-        .play-btn {
-            background: none; border: 1px solid #0f3460;
-            color: #7a7a9e; border-radius: 20px;
-            padding: 4px 12px; font-size: 0.72rem;
-            cursor: pointer; display: inline-flex; align-items: center; gap: 4px;
+        /* Audio play / stop buttons */
+        .audio-controls {
+            display: inline-flex; align-items: center; gap: 6px;
         }
-        .play-btn:hover { border-color: #e94560; color: #e94560; }
-        .play-btn.playing { border-color: #27ae60; color: #27ae60; }
+        .play-btn, .stop-btn {
+            background: var(--bg-surface); border: 1px solid var(--border);
+            color: var(--text-secondary); border-radius: 20px;
+            padding: 4px 12px; font-size: 0.74rem; font-weight: 500;
+            cursor: pointer; display: inline-flex; align-items: center; gap: 5px;
+        }
+        .play-btn:hover { border-color: var(--accent); color: var(--accent-text); }
+        .play-btn.playing { border-color: var(--success); color: var(--success); font-weight: 600; }
+        .stop-btn {
+            display: none;
+            border-color: var(--danger);
+            color: var(--danger);
+            background: var(--danger-bg);
+            font-weight: 600;
+        }
+        .stop-btn.visible { display: inline-flex; }
 
         /* Thinking */
         .thinking {
             display: flex; gap: 10px; align-items: center;
-            padding: 14px 18px; background: #16213e;
-            border: 1px solid #0f3460; border-radius: 2px 12px 12px 12px;
-            color: #7a7a9e; font-size: 0.85rem;
+            padding: 14px 18px; background: var(--bg-surface);
+            border: 1px solid var(--border-subtle); border-radius: 2px 12px 12px 12px;
+            color: var(--text-secondary); font-size: 0.85rem;
         }
         .thinking-dots span {
             display: inline-block; width: 6px; height: 6px;
-            background: #e94560; border-radius: 50%; margin-right: 3px;
+            background: var(--accent); border-radius: 50%; margin-right: 3px;
             animation: blink 1.4s infinite;
         }
         .thinking-dots span:nth-child(2) { animation-delay: 0.2s; }
@@ -299,56 +545,97 @@
         @keyframes blink { 0%,80%,100%{opacity:0.2;} 40%{opacity:1;} }
 
         .error-msg {
-            background: rgba(231, 76, 60, 0.1);
-            border: 1px solid rgba(231, 76, 60, 0.3);
+            background: var(--danger-bg);
+            border: 1px solid var(--danger);
             border-radius: 8px; padding: 12px 16px;
-            color: #e74c3c; font-size: 0.85rem;
+            color: var(--danger); font-size: 0.85rem;
         }
 
         /* Input bar */
         .input-bar {
-            padding: 16px 32px 20px;
-            border-top: 1px solid rgba(15, 52, 96, 0.5);
-            background: rgba(22, 33, 62, 0.4);
+            padding: 14px 32px 20px;
+            border-top: 1px solid var(--border-subtle);
+            background: var(--bg-header);
         }
+        .voice-status-bar {
+            display: none;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            margin-bottom: 8px;
+            padding: 6px 12px;
+            border-radius: 8px;
+            background: var(--bg-subtle);
+            border: 1px solid var(--border-subtle);
+            font-size: 0.78rem;
+            color: var(--text-secondary);
+        }
+        .voice-status-bar.visible { display: flex; }
+        .voice-status-bar.error { border-color: var(--danger); color: var(--danger); background: var(--danger-bg); }
+        .mic-meter-wrap {
+            display: flex; align-items: center; gap: 8px; min-width: 110px;
+        }
+        .mic-meter-track {
+            flex: 1; height: 6px; border-radius: 999px;
+            background: var(--border-subtle); overflow: hidden;
+        }
+        .mic-meter-fill {
+            height: 100%; width: 0%; background: var(--success);
+            transition: width 0.08s linear;
+        }
+        .cancel-rec-btn {
+            background: none; border: 1px solid var(--border); color: var(--text-secondary);
+            border-radius: 6px; padding: 2px 8px; font-size: 0.72rem; cursor: pointer;
+        }
+        .cancel-rec-btn:hover { border-color: var(--danger); color: var(--danger); }
+
         .input-wrapper {
             display: flex; gap: 8px; align-items: center;
-            background: #16213e; border: 1px solid #0f3460;
+            background: var(--bg-surface); border: 1px solid var(--border);
             border-radius: 10px; padding: 4px 4px 4px 16px;
             transition: border-color 0.2s;
         }
-        .input-wrapper:focus-within { border-color: #e94560; }
+        .input-wrapper:focus-within { border-color: var(--accent); }
         .input-wrapper input {
             flex: 1; background: transparent; border: none; outline: none;
-            color: #e0e0e0; font-size: 0.9rem; padding: 8px 0;
+            color: var(--text-primary); font-size: 0.9rem; padding: 8px 0;
         }
-        .input-wrapper input::placeholder { color: #4a4a6e; }
+        .input-wrapper input::placeholder { color: var(--text-muted); }
 
         .mic-btn {
-            background: none; border: 1px solid #0f3460;
-            color: #7a7a9e; border-radius: 7px;
+            background: none; border: 1px solid var(--border);
+            color: var(--text-secondary); border-radius: 7px;
             width: 36px; height: 36px; cursor: pointer;
             display: flex; align-items: center; justify-content: center;
-            font-size: 1.1rem; transition: all 0.2s;
+            font-size: 1.05rem; transition: all 0.2s;
         }
-        .mic-btn:hover { border-color: #e94560; color: #e94560; }
+        .mic-btn:hover { border-color: var(--accent); color: var(--accent-text); }
         .mic-btn.recording {
-            border-color: #e74c3c; background: rgba(231, 76, 60, 0.15); color: #e74c3c;
+            border-color: var(--danger); background: var(--danger-bg); color: var(--danger);
             animation: pulse 1s infinite;
         }
         .mic-btn.transcribing {
-            border-color: #f39c12; color: #f39c12; cursor: wait;
+            border-color: var(--warning); color: var(--warning); cursor: wait;
         }
-        @keyframes pulse { 0%,100%{opacity:1;} 50%{opacity:0.5;} }
+        @keyframes pulse { 0%,100%{opacity:1;} 50%{opacity:0.55;} }
 
         .send-btn {
-            padding: 8px 20px; background: #e94560; color: white;
+            padding: 8px 20px; background: var(--accent); color: #ffffff;
             border: none; border-radius: 7px;
             font-size: 0.85rem; font-weight: 600; cursor: pointer;
             white-space: nowrap;
         }
-        .send-btn:hover { background: #c73a52; }
-        .send-btn:disabled { background: #4a4a6e; cursor: not-allowed; }
+        .send-btn:hover { background: var(--accent-hover); }
+        .send-btn:disabled { opacity: 0.55; cursor: not-allowed; }
+
+        @media (forced-colors: active) {
+            .sidebar, .main-header, .input-wrapper, .answer-text, .pill-btn, .mode-select, .play-btn, .stop-btn {
+                border: 1px solid CanvasText;
+            }
+            .send-btn, .btn-sm, .chat-question .bubble {
+                border: 1px solid ButtonText;
+            }
+        }
 
         /* Responsive */
         @media (max-width: 768px) {
@@ -388,11 +675,11 @@
                 <button class="btn-sm" onclick="document.getElementById('voiceFileInput').click()" id="trainBtn">Train</button>
             </div>
             <input type="file" id="voiceFileInput" accept=".wav,.mp3,.m4a,.ogg,.flac" multiple />
-            <p style="font-size:0.7rem;color:#4a4a6e;">Select 1 or more audio clips (10-30s each) to train or add to a profile</p>
+            <p class="voice-hint">Select 1 or more audio clips (10-30s each) to train or add to a profile</p>
             <div class="voice-list" id="voiceList"></div>
 
             <div class="voice-select-row">
-                <label>Output voice:</label>
+                <label for="voiceSelect">Output voice:</label>
                 <select id="voiceSelect">
                     <option value="">None (text only)</option>
                     <option value="default">Default voice</option>
@@ -419,8 +706,15 @@
                     <option value="web">Mode: Web Search Only</option>
                     <option value="docs">Mode: Uploaded Files Only</option>
                 </select>
-                <button class="voice-chat-toggle" id="voiceChatBtn" onclick="toggleVoiceChat()" title="Automatically speak answers when using voice input">
+                <button class="pill-btn" id="voiceChatBtn" onclick="toggleVoiceChat()" title="Automatically speak answers and auto-send on pause when using voice input">
                     Voice Chat: OFF
+                </button>
+                <button class="stop-audio-header-btn" id="stopAudioHeaderBtn" onclick="stopCurrentPlayback()" title="Stop playing answer audio">
+                    <span aria-hidden="true">&#9632;</span> Stop Audio
+                </button>
+                <button class="pill-btn" id="themeToggleBtn" type="button" onclick="toggleColorScheme()" aria-label="Toggle color theme">
+                    <span class="theme-to-light"><span aria-hidden="true">&#9728;</span> Light Mode</span>
+                    <span class="theme-to-dark"><span aria-hidden="true">&#9790;</span> Dark Mode</span>
                 </button>
             </div>
         </div>
@@ -433,10 +727,17 @@
         </div>
 
         <div class="input-bar">
+            <div class="voice-status-bar" id="voiceStatusBar" role="status" aria-live="polite">
+                <span id="voiceStatusText">Listening...</span>
+                <div class="mic-meter-wrap" id="micMeterWrap">
+                    <div class="mic-meter-track"><div class="mic-meter-fill" id="micMeterFill"></div></div>
+                    <button type="button" class="cancel-rec-btn" onclick="stopMic(true)">Cancel</button>
+                </div>
+            </div>
             <div class="input-wrapper">
                 <input type="text" id="questionInput" placeholder="Ask a question..."
-                       onkeypress="if(event.key==='Enter') askQuestion()" />
-                <button class="mic-btn" id="micBtn" onclick="toggleMic()" title="Voice input">&#127908;</button>
+                       onkeydown="if(event.key==='Enter'){ event.preventDefault(); askQuestion(); }" />
+                <button class="mic-btn" id="micBtn" onclick="toggleMic()" title="Click to speak your question" aria-label="Voice input">&#127908;</button>
                 <button class="send-btn" id="askBtn" onclick="askQuestion()">Ask</button>
             </div>
         </div>
@@ -455,6 +756,52 @@
     const voiceFileInput = document.getElementById('voiceFileInput');
     const voiceList = document.getElementById('voiceList');
     const searchMode = document.getElementById('searchMode');
+    const stopAudioHeaderBtn = document.getElementById('stopAudioHeaderBtn');
+    const voiceStatusBar = document.getElementById('voiceStatusBar');
+    const voiceStatusText = document.getElementById('voiceStatusText');
+    const micMeterWrap = document.getElementById('micMeterWrap');
+    const micMeterFill = document.getElementById('micMeterFill');
+
+    // ---- Theme Toggle (follows system by default; stores only explicit overrides) ----
+    const colorSchemeMeta = document.querySelector('meta[name="color-scheme"]');
+    const systemDarkQuery = window.matchMedia('(prefers-color-scheme: dark)');
+
+    function getSystemScheme() {
+        return systemDarkQuery.matches ? 'dark' : 'light';
+    }
+
+    function getStoredScheme() {
+        try {
+            const val = localStorage.getItem('color-scheme');
+            return (val === 'light' || val === 'dark') ? val : null;
+        } catch (_) {
+            return null;
+        }
+    }
+
+    function applyColorSchemeMeta(stored) {
+        colorSchemeMeta.content = stored ?? 'light dark';
+    }
+
+    function toggleColorScheme() {
+        const systemScheme = getSystemScheme();
+        const currentRendered = getStoredScheme() ?? systemScheme;
+        const target = currentRendered === 'dark' ? 'light' : 'dark';
+
+        if (target !== systemScheme) {
+            try { localStorage.setItem('color-scheme', target); } catch (_) {}
+            applyColorSchemeMeta(target);
+        } else {
+            try { localStorage.removeItem('color-scheme'); } catch (_) {}
+            applyColorSchemeMeta(null);
+        }
+    }
+
+    window.addEventListener('storage', (e) => {
+        if (e.key === 'color-scheme') {
+            applyColorSchemeMeta((e.newValue === 'light' || e.newValue === 'dark') ? e.newValue : null);
+        }
+    });
 
     // ---- Drag & Drop ----
     dropZone.addEventListener('dragover', e => { e.preventDefault(); dropZone.classList.add('dragover'); });
@@ -465,14 +812,14 @@
     });
     fileInput.addEventListener('change', () => { [...fileInput.files].forEach(uploadFile); fileInput.value = ''; });
 
-    // ---- PDF Upload ----
+    // ---- File Upload ----
     async function uploadFile(file) {
         const formData = new FormData();
         formData.append('file', file);
         const tempId = 'f-' + Date.now();
         fileList.innerHTML += `<div class="file-item" id="${tempId}">
             <span class="dot loading"></span>
-            <div class="file-info"><div class="name">${file.name}</div><div class="meta">Processing...</div></div>
+            <div class="file-info"><div class="name">${escHtml(file.name)}</div><div class="meta">Processing...</div></div>
         </div>`;
         try {
             const res = await fetch('/upload', { method: 'POST', body: formData });
@@ -489,7 +836,84 @@
         }
     }
 
-    // ---- Voice Chat & Voice Input (PCM WAV via Web Audio API -> /transcribe, fallback MediaRecorder) ----
+    // ---- Audio Playback & Stop Controls ----
+    const audioStore = new Map();
+    let currentAudio = null;
+    let currentAudioUrl = null;
+    let currentPlayingId = null;
+
+    function _resetPlaybackButtons() {
+        document.querySelectorAll('.play-btn').forEach(b => {
+            b.classList.remove('playing');
+            b.innerHTML = '&#9654; Play';
+        });
+        document.querySelectorAll('.stop-btn').forEach(b => {
+            b.classList.remove('visible');
+        });
+        stopAudioHeaderBtn.classList.remove('visible');
+    }
+
+    function stopCurrentPlayback() {
+        if (currentAudio) {
+            currentAudio.onended = null;
+            currentAudio.onerror = null;
+            currentAudio.pause();
+            try { currentAudio.currentTime = 0; } catch (_) {}
+            currentAudio = null;
+        }
+        if (currentAudioUrl) {
+            URL.revokeObjectURL(currentAudioUrl);
+            currentAudioUrl = null;
+        }
+        currentPlayingId = null;
+        _resetPlaybackButtons();
+    }
+
+    function _base64ToWavBlob(b64) {
+        const binary = atob(b64);
+        const bytes = new Uint8Array(binary.length);
+        for (let i = 0; i < binary.length; i++) {
+            bytes[i] = binary.charCodeAt(i);
+        }
+        return new Blob([bytes], { type: 'audio/wav' });
+    }
+
+    async function toggleAudioPlayback(audioId, playBtn) {
+        if (currentPlayingId === audioId && currentAudio) {
+            stopCurrentPlayback();
+            return;
+        }
+
+        const b64 = audioStore.get(audioId);
+        if (!b64) return;
+
+        stopCurrentPlayback();
+
+        const blob = _base64ToWavBlob(b64);
+        const url = URL.createObjectURL(blob);
+        const audio = new Audio(url);
+        currentAudio = audio;
+        currentAudioUrl = url;
+        currentPlayingId = audioId;
+
+        const stopBtn = playBtn.parentElement?.querySelector('.stop-btn');
+        playBtn.classList.add('playing');
+        playBtn.innerHTML = '&#9632; Stop';
+        if (stopBtn) stopBtn.classList.add('visible');
+        stopAudioHeaderBtn.classList.add('visible');
+
+        audio.onended = () => stopCurrentPlayback();
+        audio.onerror = () => stopCurrentPlayback();
+
+        try {
+            await audio.play();
+        } catch (err) {
+            console.warn('Audio playback prevented or failed:', err);
+            stopCurrentPlayback();
+        }
+    }
+
+    // ---- Voice Chat & Voice Input ----
     let audioCtx = null;
     let micSource = null;
     let micProcessor = null;
@@ -504,6 +928,30 @@
     let recordTimer = null;
     let recordSeconds = 0;
     let voiceChatMode = false;
+    let speechDetected = false;
+    let lastSpeechAt = 0;
+    let maxPeakLevel = 0;
+    let statusHideTimer = null;
+
+    function _showVoiceStatus(message, { showMeter = false, isError = false, autoHideMs = 0 } = {}) {
+        clearTimeout(statusHideTimer);
+        voiceStatusText.textContent = message;
+        voiceStatusBar.classList.toggle('error', isError);
+        voiceStatusBar.classList.add('visible');
+        micMeterWrap.style.display = showMeter ? 'flex' : 'none';
+        if (!showMeter) micMeterFill.style.width = '0%';
+        if (autoHideMs > 0) {
+            statusHideTimer = setTimeout(() => {
+                if (!isRecording) voiceStatusBar.classList.remove('visible', 'error');
+            }, autoHideMs);
+        }
+    }
+
+    function _hideVoiceStatus() {
+        clearTimeout(statusHideTimer);
+        voiceStatusBar.classList.remove('visible', 'error');
+        micMeterFill.style.width = '0%';
+    }
 
     function toggleVoiceChat() {
         voiceChatMode = !voiceChatMode;
@@ -515,50 +963,27 @@
         }
     }
 
-    function _stopCurrentPlayback() {
-        if (typeof currentAudio !== 'undefined' && currentAudio) {
-            currentAudio.pause();
-            document.querySelectorAll('.play-btn.playing').forEach(b => {
-                b.classList.remove('playing');
-                b.innerHTML = '&#9654; Play';
-            });
-            currentAudio = null;
-        }
-    }
-
-    function _resetMicUI() {
+    function _resetMicUI(keepStatus = false) {
         isRecording = false;
+        speechDetected = false;
+        lastSpeechAt = 0;
+        maxPeakLevel = 0;
         clearInterval(recordTimer);
         recordTimer = null;
         micBtn.classList.remove('recording', 'transcribing');
         micBtn.disabled = false;
         micBtn.title = 'Click to speak your question';
         questionInput.placeholder = 'Ask a question...';
+        if (!keepStatus) _hideVoiceStatus();
     }
 
-    function _encodeWav16k(chunks, inputRate) {
+    // Encode raw PCM WAV at native AudioContext sample rate so backend performs anti-aliased resampling
+    function _encodeWav(chunks, sampleRate) {
         let totalLen = 0;
         chunks.forEach(c => { totalLen += c.length; });
-        const merged = new Float32Array(totalLen);
+        const samples = new Float32Array(totalLen);
         let offset = 0;
-        chunks.forEach(c => { merged.set(c, offset); offset += c.length; });
-
-        const targetRate = 16000;
-        let samples = merged;
-        if (inputRate !== targetRate && totalLen > 0) {
-            const ratio = inputRate / targetRate;
-            const newLen = Math.max(1, Math.round(totalLen / ratio));
-            const resampled = new Float32Array(newLen);
-            for (let i = 0; i < newLen; i++) {
-                const pos = i * ratio;
-                const idx = Math.floor(pos);
-                const frac = pos - idx;
-                const s0 = merged[idx] || 0;
-                const s1 = merged[Math.min(idx + 1, totalLen - 1)] || 0;
-                resampled[i] = s0 + (s1 - s0) * frac;
-            }
-            samples = resampled;
-        }
+        chunks.forEach(c => { samples.set(c, offset); offset += c.length; });
 
         const buffer = new ArrayBuffer(44 + samples.length * 2);
         const view = new DataView(buffer);
@@ -570,8 +995,8 @@
         view.setUint32(16, 16, true);
         view.setUint16(20, 1, true);
         view.setUint16(22, 1, true);
-        view.setUint32(24, targetRate, true);
-        view.setUint32(28, targetRate * 2, true);
+        view.setUint32(24, sampleRate, true);
+        view.setUint32(28, sampleRate * 2, true);
         view.setUint16(32, 2, true);
         view.setUint16(34, 16, true);
         writeStr(36, 'data');
@@ -590,7 +1015,9 @@
         micBtn.classList.add('transcribing');
         micBtn.disabled = true;
         questionInput.placeholder = 'Transcribing voice...';
+        _showVoiceStatus('Transcribing voice...', { showMeter: false });
 
+        let keepStatus = false;
         try {
             const fd = new FormData();
             fd.append('file', audioBlob, filename);
@@ -605,48 +1032,68 @@
 
             const text = (data.text || '').trim();
             if (!text) {
-                questionInput.placeholder = 'No speech detected. Try again...';
-                setTimeout(() => { if (!isRecording) questionInput.placeholder = 'Ask a question...'; }, 2500);
+                keepStatus = true;
+                _showVoiceStatus('No clear speech detected. Try speaking closer to the microphone.', { isError: true, autoHideMs: 3500 });
                 return;
             }
 
+            _hideVoiceStatus();
             questionInput.value = text;
             if (voiceChatMode && !voiceSelect.value) {
                 voiceSelect.value = 'default';
             }
             await askQuestion();
         } catch (err) {
-            alert('Voice input failed: ' + err.message);
+            keepStatus = true;
+            _showVoiceStatus('Voice input failed: ' + err.message, { isError: true, autoHideMs: 4500 });
         } finally {
-            _resetMicUI();
+            _resetMicUI(keepStatus);
         }
     }
 
     function _startRecordingTimer() {
         isRecording = true;
         recordSeconds = 0;
+        speechDetected = false;
+        lastSpeechAt = performance.now();
+        maxPeakLevel = 0;
         micBtn.classList.add('recording');
         micBtn.title = 'Click to stop and send (Esc to cancel)';
-        questionInput.placeholder = 'Listening (0:00)... click mic to send';
+        questionInput.placeholder = 'Listening... click mic to send';
+        const suffix = voiceChatMode ? 'auto-sends on pause or click mic' : 'click mic to send';
+        _showVoiceStatus(`Listening (0:00) — ${suffix}`, { showMeter: true });
+
         recordTimer = setInterval(() => {
             recordSeconds += 1;
             const m = Math.floor(recordSeconds / 60);
             const s = String(recordSeconds % 60).padStart(2, '0');
-            questionInput.placeholder = `Listening (${m}:${s})... click mic to send`;
+            voiceStatusText.textContent = `Listening (${m}:${s}) — ${suffix}`;
         }, 1000);
     }
 
     async function toggleMic() {
         if (isRecording) {
-            stopMic(false);
+            await stopMic(false);
             return;
         }
 
-        _stopCurrentPlayback();
+        stopCurrentPlayback();
 
         if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
             try {
-                micStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+                try {
+                    micStream = await navigator.mediaDevices.getUserMedia({
+                        audio: {
+                            channelCount: 1,
+                            echoCancellation: true,
+                            noiseSuppression: true,
+                            autoGainControl: true,
+                        },
+                    });
+                } catch (_) {
+                    micStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+                }
+
                 cancelRecording = false;
 
                 const AudioContextClass = window.AudioContext || window.webkitAudioContext;
@@ -661,7 +1108,28 @@
 
                     micProcessor.onaudioprocess = (e) => {
                         if (!isRecording) return;
-                        pcmChunks.push(new Float32Array(e.inputBuffer.getChannelData(0)));
+                        const input = e.inputBuffer.getChannelData(0);
+                        pcmChunks.push(new Float32Array(input));
+
+                        let sumSq = 0;
+                        let peak = 0;
+                        for (let i = 0; i < input.length; i++) {
+                            const v = Math.abs(input[i]);
+                            if (v > peak) peak = v;
+                            sumSq += input[i] * input[i];
+                        }
+                        const rms = Math.sqrt(sumSq / input.length);
+                        if (peak > maxPeakLevel) maxPeakLevel = peak;
+
+                        const meterPct = Math.min(100, Math.round(rms * 500));
+                        micMeterFill.style.width = meterPct + '%';
+
+                        if (rms > 0.015) {
+                            speechDetected = true;
+                            lastSpeechAt = performance.now();
+                        } else if (voiceChatMode && speechDetected && (performance.now() - lastSpeechAt) > 1800) {
+                            stopMic(false);
+                        }
                     };
 
                     micSource.connect(micProcessor);
@@ -702,23 +1170,24 @@
                     return;
                 }
             } catch (err) {
-                _resetMicUI();
+                _resetMicUI(true);
                 if (micStream) { micStream.getTracks().forEach(t => t.stop()); micStream = null; }
                 if (err.name === 'NotAllowedError' || err.name === 'PermissionDeniedError') {
-                    alert('Microphone access was denied. Please allow microphone permission in your browser.');
+                    _showVoiceStatus('Microphone access denied. Please allow microphone permission in your browser.', { isError: true, autoHideMs: 4500 });
                     return;
                 }
                 if (err.name === 'NotFoundError') {
-                    alert('No microphone device found.');
+                    _showVoiceStatus('No microphone device found.', { isError: true, autoHideMs: 4500 });
                     return;
                 }
-                console.warn('Mic capture failed, trying Web Speech API fallback:', err);
+                _showVoiceStatus('Could not start microphone: ' + err.message, { isError: true, autoHideMs: 4500 });
+                return;
             }
         }
 
-        // Fallback to browser Web Speech API
+        // Fallback to browser Web Speech API when getUserMedia is unavailable
         if (!('webkitSpeechRecognition' in window) && !('SpeechRecognition' in window)) {
-            alert('Voice input requires microphone access in a modern browser.');
+            _showVoiceStatus('Voice input requires microphone access in a modern browser.', { isError: true, autoHideMs: 4500 });
             return;
         }
 
@@ -730,8 +1199,10 @@
 
         recognition.onstart = () => {
             isRecording = true;
+            cancelRecording = false;
             micBtn.classList.add('recording');
             questionInput.placeholder = 'Listening...';
+            _showVoiceStatus('Listening via browser speech recognition...', { showMeter: false });
         };
 
         recognition.onresult = (event) => {
@@ -752,8 +1223,8 @@
         };
 
         recognition.onerror = (event) => {
-            _resetMicUI();
-            if (event.error !== 'no-speech') console.error('Speech recognition error:', event.error);
+            _resetMicUI(true);
+            _showVoiceStatus('Speech recognition error: ' + event.error, { isError: true, autoHideMs: 4000 });
         };
 
         recognition.start();
@@ -762,12 +1233,14 @@
     async function stopMic(cancel = false) {
         cancelRecording = cancel;
         if (audioCtx) {
+            if (!isRecording) return;
             isRecording = false;
             clearInterval(recordTimer);
             recordTimer = null;
             micBtn.classList.remove('recording');
 
             const sampleRate = audioCtx.sampleRate || 48000;
+            const recordedPeak = maxPeakLevel;
             try { if (micProcessor) micProcessor.disconnect(); } catch (_) {}
             try { if (micSource) micSource.disconnect(); } catch (_) {}
             try { if (micGain) micGain.disconnect(); } catch (_) {}
@@ -778,13 +1251,22 @@
             micSource = null;
             micGain = null;
 
-            if (cancel || !pcmChunks.length) {
-                pcmChunks = [];
+            const capturedChunks = pcmChunks;
+            pcmChunks = [];
+
+            const totalSamples = capturedChunks.reduce((acc, c) => acc + c.length, 0);
+            if (cancel || totalSamples === 0) {
                 _resetMicUI();
                 return;
             }
-            const wavBlob = _encodeWav16k(pcmChunks, sampleRate);
-            pcmChunks = [];
+
+            if (totalSamples < sampleRate * 0.25 || recordedPeak < 0.002) {
+                _resetMicUI(true);
+                _showVoiceStatus('No microphone audio detected. Check that your mic is unmuted.', { isError: true, autoHideMs: 4000 });
+                return;
+            }
+
+            const wavBlob = _encodeWav(capturedChunks, sampleRate);
             await _sendAudioForTranscription(wavBlob, 'voice_question.wav');
         } else if (mediaRecorder && mediaRecorder.state !== 'inactive') {
             mediaRecorder.stop();
@@ -797,14 +1279,21 @@
     }
 
     document.addEventListener('keydown', (e) => {
-        if (e.key === 'Escape' && isRecording) stopMic(true);
+        if (e.key === 'Escape') {
+            if (isRecording) stopMic(true);
+            else if (currentAudio) stopCurrentPlayback();
+        }
     });
 
     // ---- Ask Question ----
     async function askQuestion() {
+        if (isRecording) {
+            await stopMic(false);
+            return;
+        }
+
         const question = questionInput.value.trim();
         if (!question) return;
-        if (isRecording) stopMic();
 
         emptyState.style.display = 'none';
         askBtn.disabled = true;
@@ -841,7 +1330,7 @@
             });
             const data = await res.json();
 
-            if (!res.ok) { ansBox.innerHTML = `<div class="error-msg">${data.detail}</div>`; return; }
+            if (!res.ok) { ansBox.innerHTML = `<div class="error-msg">${escHtml(data.detail || 'Request failed')}</div>`; return; }
 
             const tags = (data.sources || []).map(s => {
                 if (s.type === 'web' && s.url) {
@@ -850,19 +1339,26 @@
                 return `<span class="source-tag">${escHtml(s.filename || 'File')} <span class="page">p.${s.page_number || 1}</span></span>`;
             }).join('');
 
+            let audioId = null;
             let playHtml = '';
             if (data.audio_base64) {
-                playHtml = `<button class="play-btn" onclick="playAudio(this, '${data.audio_base64}')">&#9654; Play</button>`;
+                audioId = 'aud-' + Date.now() + '-' + Math.random().toString(36).slice(2, 7);
+                audioStore.set(audioId, data.audio_base64);
+                playHtml = `
+                    <span class="audio-controls">
+                        <button type="button" class="play-btn" data-audio-id="${audioId}">&#9654; Play</button>
+                        <button type="button" class="stop-btn" onclick="stopCurrentPlayback()">&#9632; Stop</button>
+                    </span>`;
             }
 
             ansBox.innerHTML = `
                 <div class="answer-text">${escHtml(data.answer)}</div>
                 <div class="answer-footer">${tags} ${playHtml}</div>`;
 
-            // Auto-play if voice was selected
-            if (data.audio_base64) {
+            if (audioId) {
                 const btn = ansBox.querySelector('.play-btn');
-                playAudio(btn, data.audio_base64);
+                btn.addEventListener('click', () => toggleAudioPlayback(audioId, btn));
+                toggleAudioPlayback(audioId, btn);
             }
         } catch(err) {
             ansBox.innerHTML = `<div class="error-msg">Something went wrong: ${escHtml(err.message)}</div>`;
@@ -870,22 +1366,6 @@
             askBtn.disabled = false;
             chatArea.scrollTop = chatArea.scrollHeight;
         }
-    }
-
-    // ---- Audio Playback ----
-    let currentAudio = null;
-
-    function playAudio(btn, b64) {
-        if (currentAudio) { currentAudio.pause(); document.querySelectorAll('.play-btn.playing').forEach(b => b.classList.remove('playing')); }
-
-        const audio = new Audio('data:audio/wav;base64,' + b64);
-        currentAudio = audio;
-        btn.classList.add('playing');
-        btn.innerHTML = '&#9646;&#9646; Playing';
-
-        audio.onended = () => { btn.classList.remove('playing'); btn.innerHTML = '&#9654; Play'; currentAudio = null; };
-        audio.onerror = () => { btn.classList.remove('playing'); btn.innerHTML = '&#9654; Play'; };
-        audio.play();
     }
 
     // ---- Voice Training ----
@@ -930,7 +1410,6 @@
             const prevSelected = preferredVoice || voiceSelect.value;
             voiceList.innerHTML = '';
 
-            // Reset dropdown, keep first two options
             voiceSelect.innerHTML = '<option value="">None (text only)</option><option value="default">Default voice</option>';
 
             data.voices.forEach(v => {
@@ -985,6 +1464,8 @@
     // ---- Reset ----
     async function resetAll() {
         if (!confirm('Clear all uploaded files?')) return;
+        stopCurrentPlayback();
+        audioStore.clear();
         await fetch('/reset', { method: 'DELETE' });
         fileList.innerHTML = '';
         chatArea.innerHTML = `<div class="empty-state" id="emptyState">
