@@ -1,4 +1,4 @@
-"""Question-answering engine using Gemini LLM with file context, multi-turn memory, citations, and streaming."""
+"""Question-answering engine using Gemini LLM with file context, multi-turn memory, multilingual Q&A, citations, and streaming."""
 
 import re
 import google.generativeai as genai
@@ -13,9 +13,39 @@ _FOLLOWUP_RE = re.compile(
     re.IGNORECASE,
 )
 
+LANGUAGE_NAMES = {
+    "en-in": "English",
+    "en-us": "English",
+    "en-gb": "English",
+    "en": "English",
+    "hi": "Hindi",
+    "es": "Spanish",
+    "fr": "French",
+    "de": "German",
+    "ja": "Japanese",
+    "ko": "Korean",
+    "zh": "Chinese",
+    "pt": "Portuguese",
+}
+
+
+def detect_text_language(text: str) -> str:
+    """Lightweight script heuristic for selecting TTS language when mode is 'auto'."""
+    if not text:
+        return "en-in"
+    if re.search(r"[\u0900-\u097F]", text):
+        return "hi"
+    if re.search(r"[\u3040-\u30FF]", text):
+        return "ja"
+    if re.search(r"[\uAC00-\uD7AF]", text):
+        return "ko"
+    if re.search(r"[\u4E00-\u9FFF]", text):
+        return "zh"
+    return "en-in"
+
 
 def clean_text_for_speech(text: str) -> str:
-    """Strip markdown, citation tags, and raw URLs so TTS sounds natural."""
+    """Strip markdown, citation tags, and raw URLs while preserving Latin, CJK, and Devanagari punctuation."""
     cleaned = re.sub(
         r"\[(?:Doc|Web|Source)\s*\d+(?:\s*,\s*(?:(?:Doc|Web|Source)\s*)?\d+)*\]",
         "",
@@ -23,7 +53,7 @@ def clean_text_for_speech(text: str) -> str:
     )
     cleaned = re.sub(r"https?://\S+", "", cleaned)
     cleaned = re.sub(r"[`*_#>]+", "", cleaned)
-    cleaned = re.sub(r"\s+([.,!?;:])", r"\1", cleaned)
+    cleaned = re.sub(r"\s+([.,!?;:。！？；：、।])", r"\1", cleaned)
     cleaned = re.sub(r"\s{2,}", " ", cleaned)
     return cleaned.strip()
 
@@ -128,10 +158,11 @@ def build_prompt(
     web_results: Optional[List[Dict]] = None,
     mode: str = "auto",
     history: Optional[List[Dict]] = None,
+    language: str = "auto",
 ) -> str:
     """
     Build a prompt for Gemini combining conversation history, uploaded file chunks,
-    and/or web search results.
+    web search results, and target response language.
     """
     sections = []
 
@@ -162,13 +193,23 @@ def build_prompt(
 
     combined_context = "\n\n====================\n\n".join(sections)
 
+    lang_norm = (language or "auto").strip().lower()
+    lang_name = LANGUAGE_NAMES.get(lang_norm)
+    if lang_name:
+        lang_instruction = f"Respond in {lang_name} while keeping citation markers like [Doc N] or [Web N] unchanged."
+    else:
+        lang_instruction = (
+            "Respond in the same language as the user's question (unless they ask for another language), "
+            "keeping citation markers like [Doc N] or [Web N] unchanged."
+        )
+
     if mode == "docs":
         instruction = (
             "You are a helpful document assistant. Answer the user's question based ONLY "
             "on the UPLOADED FILE CONTEXT (and follow-up context from CONVERSATION HISTORY when relevant). "
             "If the answer cannot be found in the files, "
             'say "I could not find the answer in the uploaded files." '
-            "Cite file sources inline using [Doc N]."
+            f"Cite file sources inline using [Doc N]. {lang_instruction}"
         )
     else:
         instruction = (
@@ -176,7 +217,7 @@ def build_prompt(
             "and accurately using the provided UPLOADED FILE CONTEXT and/or WEB SEARCH RESULTS "
             "when relevant, CONVERSATION HISTORY for follow-up continuity, or your general knowledge "
             "if no external context is needed. "
-            "When you use uploaded files, cite [Doc N]; when you use web results, cite [Web N]."
+            f"When you use uploaded files, cite [Doc N]; when you use web results, cite [Web N]. {lang_instruction}"
         )
 
     if combined_context:
@@ -210,13 +251,16 @@ def answer_question(
     web_results: Optional[List[Dict]] = None,
     mode: str = "auto",
     history: Optional[List[Dict]] = None,
+    language: str = "auto",
 ) -> Dict:
     """
-    Generate an answer using Gemini given optional file context, web results, and history.
+    Generate an answer using Gemini given optional file context, web results, history, and language.
     """
     genai.configure(api_key=api_key)
     used_chunks = select_relevant_chunks(context_chunks, web_results=web_results)
-    prompt = build_prompt(question, used_chunks, web_results=web_results, mode=mode, history=history)
+    prompt = build_prompt(
+        question, used_chunks, web_results=web_results, mode=mode, history=history, language=language
+    )
     no_retry = retry.Retry(predicate=lambda e: False)
 
     response = None
@@ -251,12 +295,15 @@ def stream_answer_question(
     web_results: Optional[List[Dict]] = None,
     mode: str = "auto",
     history: Optional[List[Dict]] = None,
+    language: str = "auto",
 ) -> Iterator[str]:
     """
-    Stream Gemini answer text deltas for a question, retrieved context, and conversation history.
+    Stream Gemini answer text deltas for a question, retrieved context, history, and language.
     """
     genai.configure(api_key=api_key)
-    prompt = build_prompt(question, context_chunks, web_results=web_results, mode=mode, history=history)
+    prompt = build_prompt(
+        question, context_chunks, web_results=web_results, mode=mode, history=history, language=language
+    )
     no_retry = retry.Retry(predicate=lambda e: False)
 
     last_error = None

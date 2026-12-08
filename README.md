@@ -156,7 +156,7 @@ See [ROADMAP.md](ROADMAP.md) for the full 5-step development plan:
 1. **Persistent Storage & Multi-Turn Memory** *(Implemented)*
 2. **Low-Latency Streaming (Text + Audio)** *(Implemented)*
 3. **Richer Document Intelligence (OCR, Semantic Chunking & Citation Previews)** *(Implemented)*
-4. **Multilingual Voice & Q&A** *(Planned)*
+4. **Multilingual Voice & Q&A** *(Implemented)*
 5. **Testing, Packaging & Production Hardening** *(Planned)*
 
 ## Troubleshooting
@@ -173,7 +173,8 @@ See [ROADMAP.md](ROADMAP.md) for the full 5-step development plan:
 | `POST` | `/upload` | Upload and index a supported document, code file, or image (OCR) |
 | `POST` | `/ask` | Ask a question (files, web search, or both) with optional voice output |
 | `POST` | `/ask/stream` | Stream answer tokens and sentence-level TTS audio chunks (NDJSON) |
-| `POST` | `/transcribe` | Transcribe microphone audio to text |
+| `GET` | `/languages` | List supported STT, TTS, and Q&A languages |
+| `POST` | `/transcribe` | Transcribe microphone audio to text (with language detection) |
 | `POST` | `/ask/voice` | Voice-in, Q&A, and voice-out in one request |
 | `POST` | `/voices/train` | Train or add clips to a voice profile |
 | `GET` | `/voices` | List trained voice profiles |

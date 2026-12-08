@@ -21,7 +21,8 @@ from app.voice_engine import (
     train_voice,
     list_voices,
     delete_voice,
-    transcribe_audio,
+    transcribe_audio_with_info,
+    get_supported_languages,
     AUDIO_OUTPUT_DIR,
 )
 from app.pdf_processor import extract_text_from_file, chunk_text, SUPPORTED_FILE_EXTENSIONS
@@ -34,6 +35,7 @@ from app.qa_engine import (
     select_relevant_chunks,
     build_sources,
     clean_text_for_speech,
+    detect_text_language,
 )
 from app.web_search import search_web, should_search_web
 
@@ -74,6 +76,7 @@ class QuestionRequest(BaseModel):
     question: str
     voice: Optional[str] = None  # voice profile name for TTS output
     mode: Optional[str] = "auto"  # auto | docs | web | both
+    language: Optional[str] = "auto"  # auto | en-in | en-us | en-gb | hi | es | fr | de | ja | ko | zh | pt
     history: Optional[List[ChatTurn]] = None
     session_id: Optional[str] = "default"
 
@@ -115,11 +118,11 @@ class StatusResponse(BaseModel):
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
-_SENTENCE_END_RE = re.compile(r"(?:(?<=[.!?])\s+|\n{2,})")
+_SENTENCE_END_RE = re.compile(r"(?:(?<=[.!?])\s+|(?<=[。！？।])\s*|\n{2,})")
 
 
-def _pop_complete_sentences(buffer: str, min_len: int = 28) -> Tuple[List[str], str]:
-    """Extract complete sentences from streaming text buffer while keeping short fragments buffered."""
+def _pop_complete_sentences(buffer: str, min_len: int = 24) -> Tuple[List[str], str]:
+    """Extract complete sentences from streaming text buffer (supports Latin, CJK, and Devanagari)."""
     parts = _SENTENCE_END_RE.split(buffer)
     if len(parts) <= 1:
         return [], buffer
@@ -128,7 +131,8 @@ def _pop_complete_sentences(buffer: str, min_len: int = 28) -> Tuple[List[str], 
     acc = ""
     for part in parts[:-1]:
         candidate = f"{acc} {part}".strip() if acc else part.strip()
-        if len(candidate) >= min_len:
+        effective_min = 8 if re.search(r"[\u0900-\u097F\u3040-\u30FF\u4E00-\u9FFF\uAC00-\uD7AF]", candidate) else min_len
+        if len(candidate) >= effective_min:
             completed.append(candidate)
             acc = ""
         else:
@@ -139,12 +143,12 @@ def _pop_complete_sentences(buffer: str, min_len: int = 28) -> Tuple[List[str], 
     return completed, remaining
 
 
-def _synthesize_to_base64(text: str, voice_name: Optional[str]) -> Optional[str]:
+def _synthesize_to_base64(text: str, voice_name: Optional[str], language: str = "en-in") -> Optional[str]:
     """Synthesize speech to WAV base64 and clean up temporary output file."""
     spoken_text = clean_text_for_speech(text) or text.strip()
     if not spoken_text:
         return None
-    audio_path = generate_speech(spoken_text, voice_name=voice_name)
+    audio_path = generate_speech(spoken_text, voice_name=voice_name, language=language)
     try:
         with open(audio_path, "rb") as af:
             return base64.b64encode(af.read()).decode("utf-8")
@@ -268,6 +272,7 @@ def _answer_and_synthesize(
     question: str,
     voice: Optional[str],
     mode: Optional[str] = "auto",
+    language: Optional[str] = "auto",
     explicit_history: Optional[List[ChatTurn]] = None,
     session_id: Optional[str] = "default",
 ) -> AnswerResponse:
@@ -276,6 +281,7 @@ def _answer_and_synthesize(
     active_mode, api_key, used_chunks, web_results = _prepare_query_context(
         question, mode, history=history
     )
+    active_lang = (language or "auto").strip() or "auto"
 
     try:
         result = answer_question(
@@ -285,6 +291,7 @@ def _answer_and_synthesize(
             web_results=web_results,
             mode=active_mode,
             history=history,
+            language=active_lang,
         )
     except Exception as e:
         raise HTTPException(
@@ -303,7 +310,8 @@ def _answer_and_synthesize(
     if voice is not None and voice != "":
         try:
             voice_name = voice if voice != "default" else None
-            audio_b64 = _synthesize_to_base64(result["answer"], voice_name)
+            tts_lang = detect_text_language(result["answer"]) if active_lang == "auto" else active_lang
+            audio_b64 = _synthesize_to_base64(result["answer"], voice_name, language=tts_lang)
         except Exception as e:
             print(f"Voice generation error: {e}")
 
@@ -317,6 +325,7 @@ async def ask_question(request: QuestionRequest):
         request.question,
         request.voice,
         mode=request.mode,
+        language=request.language,
         explicit_history=request.history,
         session_id=request.session_id,
     )
@@ -332,6 +341,7 @@ async def ask_question_stream(request: QuestionRequest):
         request.mode,
         history,
     )
+    active_lang = (request.language or "auto").strip() or "auto"
     sources = build_sources(used_chunks, web_results=web_results)
     wants_audio = request.voice is not None and request.voice != ""
     voice_name = (request.voice if request.voice != "default" else None) if wants_audio else None
@@ -354,6 +364,7 @@ async def ask_question_stream(request: QuestionRequest):
                     web_results=web_results,
                     mode=active_mode,
                     history=history,
+                    language=active_lang,
                 ):
                     loop.call_soon_threadsafe(token_queue.put_nowait, ("token", delta))
             except Exception as exc:
@@ -365,6 +376,7 @@ async def ask_question_stream(request: QuestionRequest):
             nonlocal audio_idx
             idx = audio_idx
             audio_idx += 1
+            tts_lang = detect_text_language(sentence_text) if active_lang == "auto" else active_lang
 
             async def _run_one():
                 try:
@@ -373,6 +385,7 @@ async def ask_question_stream(request: QuestionRequest):
                         _synthesize_to_base64,
                         sentence_text,
                         voice_name,
+                        tts_lang,
                     )
                     if b64:
                         await audio_queue.put({
@@ -450,9 +463,18 @@ async def ask_question_stream(request: QuestionRequest):
     )
 
 
+@app.get("/languages")
+async def list_languages():
+    """List supported STT/TTS/Q&A languages."""
+    return {"languages": get_supported_languages()}
+
+
 @app.post("/transcribe")
-async def transcribe_voice_input(file: UploadFile = File(...)):
-    """Transcribe spoken audio from the browser microphone to text."""
+async def transcribe_voice_input(
+    file: UploadFile = File(...),
+    language: Optional[str] = Form("auto"),
+):
+    """Transcribe spoken audio from the browser microphone to text with optional auto-detection."""
     import traceback
 
     suffix = Path(file.filename or "recording.wav").suffix or ".wav"
@@ -460,8 +482,7 @@ async def transcribe_voice_input(file: UploadFile = File(...)):
     try:
         with open(temp_path, "wb") as f:
             shutil.copyfileobj(file.file, f)
-        text = transcribe_audio(str(temp_path))
-        return {"text": text}
+        return transcribe_audio_with_info(str(temp_path), language=language)
     except Exception as e:
         traceback.print_exc()
         raise HTTPException(status_code=500, detail=f"Transcription failed: {str(e)}")
@@ -475,28 +496,32 @@ async def ask_with_voice(
     file: UploadFile = File(...),
     voice: Optional[str] = Form(None),
     mode: Optional[str] = Form("auto"),
+    language: Optional[str] = Form("auto"),
     session_id: Optional[str] = Form("default"),
 ):
-    """Transcribe a voice question, run Open Query Q&A with history, and optionally return spoken audio."""
+    """Transcribe a voice question, run Open Query Q&A with history & language, and optionally return spoken audio."""
     suffix = Path(file.filename or "recording.wav").suffix or ".wav"
     temp_path = AUDIO_OUTPUT_DIR / f"ask_stt_{os.getpid()}_{id(file)}{suffix}"
     try:
         with open(temp_path, "wb") as f:
             shutil.copyfileobj(file.file, f)
-        question = transcribe_audio(str(temp_path))
+        stt = transcribe_audio_with_info(str(temp_path), language=language)
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Transcription failed: {str(e)}")
     finally:
         if temp_path.exists():
             temp_path.unlink()
 
+    question = stt["text"]
     if not question:
         raise HTTPException(status_code=400, detail="Could not detect speech in audio.")
 
+    effective_lang = (stt.get("language") or "auto") if (language or "auto") == "auto" else language
     ans = _answer_and_synthesize(
         question,
         voice,
         mode=mode,
+        language=effective_lang,
         session_id=session_id,
     )
     return VoiceAnswerResponse(question=question, **ans.model_dump())

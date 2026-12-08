@@ -7,7 +7,7 @@ This document tracks the 5-step evolution plan for **OpenQuery**.
 | **1** | Persistent Storage & Multi-Turn Memory | **Implemented** | Persist FAISS index, chunk metadata, and chat history to disk (`storage/`) across restarts; support multi-turn follow-up context, per-file deletion, and New Chat. |
 | **2** | Low-Latency Streaming (Text + Audio) | **Implemented** | Stream Gemini text tokens via NDJSON (`POST /ask/stream`) and synthesize/play TTS audio sentence-by-sentence concurrently. |
 | **3** | Richer Document Intelligence | **Implemented** | Local OCR via `RapidOCR` + `PyMuPDF` for scanned PDFs and image uploads (`.png`, `.jpg`, `.jpeg`, `.webp`, `.bmp`, `.tiff`), structure/section-aware chunking, and clickable `[Doc N]` / `[Web N]` citation preview dialogs. |
-| **4** | Multilingual Voice & Q&A | Planned | Remove the English-only lock in STT (`transcribe_audio`) and expose language selection across `faster-whisper` and `MeloTTS` speakers. |
+| **4** | Multilingual Voice & Q&A | **Implemented** | Auto-detect or select language (`auto`, `en-in`, `en-us`, `en-gb`, `hi`, `es`, `fr`, `de`, `ja`, `ko`, `zh`, `pt`) across Whisper STT, Gemini Q&A, MeloTTS/gTTS, OpenVoice V2, and the web UI. |
 | **5** | Testing, Packaging & Production Hardening | Planned | Automated `pytest` suite across API/RAG/voice pipelines, CUDA-aware Docker/packaging setup, and optional authentication & per-user workspaces. |
 
 ---
@@ -30,9 +30,10 @@ This document tracks the 5-step evolution plan for **OpenQuery**.
 - Updated [app/qa_engine.py](app/qa_engine.py) and [app/main.py](app/main.py) so `SourceInfo` includes `ref_label`, `section`, `relevance_score`, and `snippet` aligned 1-to-1 with `[Doc N]` and `[Web N]` markers.
 - Added a native `<dialog>` citation preview modal in [app/static/index.html](app/static/index.html) so clicking any inline `[Doc N]`/`[Web N]` pill or footer source tag shows the exact retrieved excerpt.
 
-### Step 4: Multilingual Voice & Q&A *(Planned)*
-- Enable automatic language detection or explicit language selection in `transcribe_audio()` (`faster-whisper`).
-- Support switching `MeloTTS` language models/speakers dynamically and adapting `clean_text_for_speech()` for non-English punctuation.
+### Step 4: Multilingual Voice & Q&A *(Implemented)*
+- Added `LANGUAGE_CONFIG`, `resolve_language_key()`, `get_supported_languages()`, and `transcribe_audio_with_info()` in [app/voice_engine.py](app/voice_engine.py) so `faster-whisper` supports automatic language detection (`language=None`) or explicit language pinning, and TTS routes across `MeloTTS` (`EN_INDIA`, `EN-US`, `EN-BR`), `gTTS` (with automatic silent-output fallback and PCM WAV conversion), and matching OpenVoice V2 base speaker embeddings.
+- Updated `clean_text_for_speech()`, `detect_text_language()`, and `build_prompt()` in [app/qa_engine.py](app/qa_engine.py) and `_pop_complete_sentences()` in [app/main.py](app/main.py) to preserve Latin, CJK, and Devanagari punctuation and answer in the requested/detected language.
+- Added `GET /languages` and `language` support on `/ask`, `/ask/stream`, `/transcribe`, and `/ask/voice`, plus a persisted **Lang** selector in [app/static/index.html](app/static/index.html).
 
 ### Step 5: Testing, Packaging & Production Hardening *(Planned)*
 - Expand automated `pytest` coverage across all modes (`auto`, `both`, `web`, `docs`, voice, streaming, OCR).

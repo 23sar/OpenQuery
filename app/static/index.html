@@ -935,6 +935,20 @@
                     <option value="web">Mode: Web Search Only</option>
                     <option value="docs">Mode: Uploaded Files Only</option>
                 </select>
+                <select class="mode-select" id="languageSelect" aria-label="Language" title="Speech recognition, answer, and TTS voice language">
+                    <option value="auto">Lang: Auto</option>
+                    <option value="en-in">English (IN)</option>
+                    <option value="en-us">English (US)</option>
+                    <option value="en-gb">English (UK)</option>
+                    <option value="hi">Hindi</option>
+                    <option value="es">Spanish</option>
+                    <option value="fr">French</option>
+                    <option value="de">German</option>
+                    <option value="ja">Japanese</option>
+                    <option value="ko">Korean</option>
+                    <option value="zh">Chinese</option>
+                    <option value="pt">Portuguese</option>
+                </select>
                 <button type="button" class="pill-btn" id="newChatBtn" onclick="startNewChat()" title="Start a new conversation (keeps uploaded files)">
                     New Chat
                 </button>
@@ -1015,6 +1029,7 @@
     const voiceFileInput = document.getElementById('voiceFileInput');
     const voiceList = document.getElementById('voiceList');
     const searchMode = document.getElementById('searchMode');
+    const languageSelect = document.getElementById('languageSelect');
     const stopAudioHeaderBtn = document.getElementById('stopAudioHeaderBtn');
     const voiceStatusBar = document.getElementById('voiceStatusBar');
     const voiceStatusText = document.getElementById('voiceStatusText');
@@ -1583,6 +1598,19 @@
         return new Blob([buffer], { type: 'audio/wav' });
     }
 
+    let pendingDetectedLang = null;
+
+    // Persist language preference
+    try {
+        const savedLang = localStorage.getItem('openquery-lang');
+        if (savedLang && Array.from(languageSelect.options).some(o => o.value === savedLang)) {
+            languageSelect.value = savedLang;
+        }
+    } catch (_) {}
+    languageSelect.addEventListener('change', () => {
+        try { localStorage.setItem('openquery-lang', languageSelect.value); } catch (_) {}
+    });
+
     async function _sendAudioForTranscription(audioBlob, filename) {
         micBtn.classList.add('transcribing');
         micBtn.disabled = true;
@@ -1593,6 +1621,7 @@
         try {
             const fd = new FormData();
             fd.append('file', audioBlob, filename);
+            fd.append('language', languageSelect.value || 'auto');
             const res = await fetch('/transcribe', { method: 'POST', body: fd });
             const raw = await res.text();
             let data = {};
@@ -1608,6 +1637,7 @@
             }
 
             _hideVoiceStatus();
+            pendingDetectedLang = (languageSelect.value === 'auto' && data.language) ? data.language : null;
             questionInput.value = text;
             if (voiceChatMode && !voiceSelect.value) voiceSelect.value = 'default';
             await askQuestion();
@@ -1738,7 +1768,12 @@
         }
         const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
         recognition = new SpeechRecognition();
-        recognition.lang = 'en-IN';
+        const bcp47Map = {
+            'auto': 'en-IN', 'en-in': 'en-IN', 'en-us': 'en-US', 'en-gb': 'en-GB',
+            'hi': 'hi-IN', 'es': 'es-ES', 'fr': 'fr-FR', 'de': 'de-DE',
+            'ja': 'ja-JP', 'ko': 'ko-KR', 'zh': 'zh-CN', 'pt': 'pt-BR',
+        };
+        recognition.lang = bcp47Map[languageSelect.value] || 'en-IN';
         recognition.interimResults = true;
         recognition.continuous = false;
         recognition.onstart = () => {
@@ -1967,9 +2002,12 @@
         }
 
         try {
+            const effectiveLang = pendingDetectedLang || languageSelect.value || 'auto';
+            pendingDetectedLang = null;
             const body = {
                 question,
                 mode: selectedMode,
+                language: effectiveLang,
                 session_id: 'default',
                 history: chatHistory.slice(-8),
             };

@@ -1,4 +1,4 @@
-"""Voice engine — TTS and voice cloning using OpenVoice V2."""
+"""Voice engine — Multilingual STT (faster-whisper), TTS (MeloTTS / gTTS), and OpenVoice V2 cloning."""
 
 import os
 import sys
@@ -7,6 +7,7 @@ import certifi
 import torch
 import numpy as np
 from pathlib import Path
+from typing import Dict, List, Optional, Tuple
 
 # Ensure SSL certificates resolve cleanly on macOS Python installs (e.g. for NLTK, Silero VAD, HF)
 os.environ.setdefault("SSL_CERT_FILE", certifi.where())
@@ -29,18 +30,158 @@ AUDIO_OUTPUT_DIR.mkdir(exist_ok=True)
 
 DEVICE = "cuda" if torch.cuda.is_available() else "cpu"
 
+LANGUAGE_CONFIG: Dict[str, Dict] = {
+    "auto": {
+        "label": "Auto (Detect)",
+        "whisper_lang": None,
+        "melo_lang": "EN",
+        "melo_speaker": "EN_INDIA",
+        "ses_file": "en-india.pth",
+        "gtts_lang": "en",
+        "gtts_tld": "co.in",
+    },
+    "en-in": {
+        "label": "English (India)",
+        "whisper_lang": "en",
+        "melo_lang": "EN",
+        "melo_speaker": "EN_INDIA",
+        "ses_file": "en-india.pth",
+        "gtts_lang": "en",
+        "gtts_tld": "co.in",
+    },
+    "en-us": {
+        "label": "English (US)",
+        "whisper_lang": "en",
+        "melo_lang": "EN",
+        "melo_speaker": "EN-US",
+        "ses_file": "en-us.pth",
+        "gtts_lang": "en",
+        "gtts_tld": "com",
+    },
+    "en-gb": {
+        "label": "English (UK)",
+        "whisper_lang": "en",
+        "melo_lang": "EN",
+        "melo_speaker": "EN-BR",
+        "ses_file": "en-br.pth",
+        "gtts_lang": "en",
+        "gtts_tld": "co.uk",
+    },
+    "hi": {
+        "label": "Hindi",
+        "whisper_lang": "hi",
+        "melo_lang": None,
+        "melo_speaker": None,
+        "ses_file": "en-default.pth",
+        "gtts_lang": "hi",
+        "gtts_tld": "co.in",
+    },
+    "es": {
+        "label": "Spanish",
+        "whisper_lang": "es",
+        "melo_lang": None,
+        "melo_speaker": None,
+        "ses_file": "es.pth",
+        "gtts_lang": "es",
+        "gtts_tld": "com",
+    },
+    "fr": {
+        "label": "French",
+        "whisper_lang": "fr",
+        "melo_lang": None,
+        "melo_speaker": None,
+        "ses_file": "fr.pth",
+        "gtts_lang": "fr",
+        "gtts_tld": "fr",
+    },
+    "de": {
+        "label": "German",
+        "whisper_lang": "de",
+        "melo_lang": None,
+        "melo_speaker": None,
+        "ses_file": "en-default.pth",
+        "gtts_lang": "de",
+        "gtts_tld": "de",
+    },
+    "ja": {
+        "label": "Japanese",
+        "whisper_lang": "ja",
+        "melo_lang": None,
+        "melo_speaker": None,
+        "ses_file": "jp.pth",
+        "gtts_lang": "ja",
+        "gtts_tld": "co.jp",
+    },
+    "ko": {
+        "label": "Korean",
+        "whisper_lang": "ko",
+        "melo_lang": None,
+        "melo_speaker": None,
+        "ses_file": "kr.pth",
+        "gtts_lang": "ko",
+        "gtts_tld": "co.kr",
+    },
+    "zh": {
+        "label": "Chinese",
+        "whisper_lang": "zh",
+        "melo_lang": None,
+        "melo_speaker": None,
+        "ses_file": "zh.pth",
+        "gtts_lang": "zh-CN",
+        "gtts_tld": "com",
+    },
+    "pt": {
+        "label": "Portuguese",
+        "whisper_lang": "pt",
+        "melo_lang": None,
+        "melo_speaker": None,
+        "ses_file": "en-default.pth",
+        "gtts_lang": "pt",
+        "gtts_tld": "com.br",
+    },
+}
+
 # Lazy-loaded models
 _tone_converter = None
-_base_speaker_tts = None
-_source_se = None
+_base_tts_cache: Dict[str, Tuple] = {}
+_source_se_cache: Dict[str, torch.Tensor] = {}
 _stt_model = None
+_stt_device = None
+
+
+def resolve_language_key(language: Optional[str]) -> str:
+    """Normalize a language tag or Whisper language code to a LANGUAGE_CONFIG key."""
+    if not language:
+        return "auto"
+    norm = language.strip().lower().replace("_", "-")
+    if norm in LANGUAGE_CONFIG:
+        return norm
+    if norm in ("en", "en-au"):
+        return "en-in"
+    if norm in ("zh-cn", "zh-tw", "zh-hans", "zh-hant"):
+        return "zh"
+    if norm in ("jp",):
+        return "ja"
+    if norm in ("kr",):
+        return "ko"
+    base = norm.split("-")[0]
+    if base in LANGUAGE_CONFIG:
+        return base
+    return "en-in"
+
+
+def get_supported_languages() -> List[Dict]:
+    """Return UI-friendly list of supported languages."""
+    return [
+        {"code": code, "label": cfg["label"]}
+        for code, cfg in LANGUAGE_CONFIG.items()
+    ]
 
 
 def _get_checkpoint_dir():
     """Get or download OpenVoice V2 checkpoints."""
     ckpt_dir = OPENVOICE_DIR / "checkpoints_v2"
     if not ckpt_dir.exists():
-        # Download checkpoints from HuggingFace
         print("Downloading OpenVoice V2 checkpoints...")
         from huggingface_hub import snapshot_download
         snapshot_download(
@@ -175,68 +316,102 @@ def _patch_torch_hub_for_silero():
     torch.hub.load = _hub_load_silero
 
 
-def get_base_tts():
-    """Lazy-load the MeloTTS base speaker model."""
-    global _base_speaker_tts, _source_se
-    if _base_speaker_tts is None:
+def _get_source_embedding(ses_file: str) -> torch.Tensor:
+    """Load and cache an OpenVoice V2 base speaker source embedding."""
+    if ses_file not in _source_se_cache:
+        ckpt_dir = _get_checkpoint_dir()
+        ses_path = ckpt_dir / "base_speakers" / "ses" / ses_file
+        if not ses_path.exists():
+            ses_path = ckpt_dir / "base_speakers" / "ses" / "en-default.pth"
+        _source_se_cache[ses_file] = torch.load(
+            str(ses_path),
+            map_location=DEVICE,
+            weights_only=True,
+        )
+    return _source_se_cache[ses_file]
+
+
+def get_base_tts(language: str = "en-in"):
+    """Lazy-load the MeloTTS base speaker model for a configured language (or gTTS fallback)."""
+    lang_key = resolve_language_key(language)
+    if lang_key == "auto":
+        lang_key = "en-in"
+    cfg = LANGUAGE_CONFIG[lang_key]
+    melo_lang = cfg.get("melo_lang")
+    ses_file = cfg.get("ses_file", "en-india.pth")
+
+    if not melo_lang:
+        return "gtts_fallback", _get_source_embedding(ses_file)
+
+    if melo_lang not in _base_tts_cache:
         try:
             _ensure_unidic_dicdir()
             _ensure_nltk_data()
             from melo.api import TTS as MeloTTS
 
-            _base_speaker_tts = MeloTTS(language="EN", device=DEVICE)
-            # Get the Indian English source speaker embedding from the base model
-            ckpt_dir = _get_checkpoint_dir()
-            _source_se = torch.load(
-                str(ckpt_dir / "base_speakers" / "ses" / "en-india.pth"),
-                map_location=DEVICE,
-                weights_only=True,
-            )
-            print(f"MeloTTS loaded on {DEVICE}")
-        except ImportError:
-            # Fallback: use gTTS if MeloTTS isn't installed
-            _base_speaker_tts = "gtts_fallback"
-            print("MeloTTS not available, using gTTS fallback")
-    return _base_speaker_tts, _source_se
+            model = MeloTTS(language=melo_lang, device=DEVICE)
+            _base_tts_cache[melo_lang] = model
+            print(f"MeloTTS ({melo_lang}) loaded on {DEVICE}")
+        except Exception as exc:
+            print(f"MeloTTS ({melo_lang}) unavailable ({exc}), using gTTS fallback")
+            _base_tts_cache[melo_lang] = "gtts_fallback"
+
+    return _base_tts_cache[melo_lang], _get_source_embedding(ses_file)
 
 
-def generate_speech(text: str, voice_name: str = None) -> str:
+def _synthesize_gtts_wav(text: str, cfg: Dict, dst_wav_path: str):
+    """Synthesize speech via gTTS and convert MP3 output to 24 kHz PCM WAV."""
+    from gtts import gTTS
+
+    mp3_path = dst_wav_path + ".mp3"
+    tts = gTTS(
+        text=text,
+        lang=cfg.get("gtts_lang", "en"),
+        tld=cfg.get("gtts_tld", "com"),
+    )
+    tts.save(mp3_path)
+    _ensure_pcm_wav(mp3_path, dst_wav_path)
+    if os.path.exists(mp3_path):
+        os.remove(mp3_path)
+
+
+def generate_speech(text: str, voice_name: str = None, language: str = "en-in") -> str:
     """
-    Generate speech from text.
+    Generate speech from text in the requested language.
 
-    If voice_name is provided, applies voice cloning using that profile.
-    Returns the path to the generated audio file.
+    If voice_name is provided, applies OpenVoice V2 voice cloning using that profile.
+    Returns the path to the generated WAV audio file.
     """
     import uuid
+    import soundfile as sf
+
+    lang_key = resolve_language_key(language)
+    if lang_key == "auto":
+        lang_key = "en-in"
+    cfg = LANGUAGE_CONFIG[lang_key]
 
     output_id = str(uuid.uuid4())[:8]
-
-    base_tts, source_se = get_base_tts()
-
-    # Step 1: Generate base speech
+    base_tts, source_se = get_base_tts(lang_key)
     base_audio_path = str(AUDIO_OUTPUT_DIR / f"base_{output_id}.wav")
 
     if base_tts == "gtts_fallback":
-        # Fallback to gTTS
-        from gtts import gTTS
-
-        tts = gTTS(text=text, lang="en", tld="co.in")
-        tts.save(base_audio_path)
-
-        if voice_name is None:
-            return base_audio_path
+        _synthesize_gtts_wav(text, cfg, base_audio_path)
     else:
-        # Use MeloTTS (Indian English base speaker)
         speaker_ids = base_tts.hps.data.spk2id
-        speaker_key = "EN_INDIA" if "EN_INDIA" in speaker_ids else list(speaker_ids.keys())[0]
+        preferred = cfg.get("melo_speaker")
+        speaker_key = preferred if preferred in speaker_ids else list(speaker_ids.keys())[0]
         speaker_id = speaker_ids[speaker_key]
         base_tts.tts_to_file(text, speaker_id, base_audio_path, speed=1.0)
+        try:
+            samples, _ = sf.read(base_audio_path, dtype="float32")
+            if samples.size == 0 or float(np.max(np.abs(samples))) < 0.02:
+                _synthesize_gtts_wav(text, cfg, base_audio_path)
+        except Exception:
+            _synthesize_gtts_wav(text, cfg, base_audio_path)
 
-    # Step 2: If no voice cloning requested, return base audio
     if voice_name is None:
         return base_audio_path
 
-    # Step 3: Apply voice cloning via ToneColorConverter
     voice_dir = VOICES_DIR / voice_name
     embed_path = voice_dir / "speaker_embed.npy"
 
@@ -245,7 +420,6 @@ def generate_speech(text: str, voice_name: str = None) -> str:
 
     target_se = torch.tensor(np.load(str(embed_path))).to(DEVICE)
     converter = get_tone_converter()
-
     cloned_audio_path = str(AUDIO_OUTPUT_DIR / f"cloned_{output_id}.wav")
 
     converter.convert(
@@ -256,7 +430,6 @@ def generate_speech(text: str, voice_name: str = None) -> str:
         message="@MyShell",
     )
 
-    # Clean up base audio
     if os.path.exists(base_audio_path):
         os.remove(base_audio_path)
 
@@ -274,10 +447,6 @@ def _sanitize_voice_name(name: str) -> str:
 def train_voice(name: str, audio_paths) -> dict:
     """
     Create or update a voice profile from one or more reference audio files.
-
-    Stores normalized samples under voices/<name>/samples/ so multiple clips
-    (uploaded together or added over time) are combined into one averaged
-    speaker embedding.
     """
     import uuid
     import soundfile as sf
@@ -298,18 +467,15 @@ def train_voice(name: str, audio_paths) -> dict:
     samples_dir = voice_dir / "samples"
     samples_dir.mkdir(parents=True, exist_ok=True)
 
-    # Migrate legacy single reference.wav if upgrading an existing profile
     legacy_ref = voice_dir / "reference.wav"
     if legacy_ref.exists() and not any(samples_dir.glob("*.wav")):
         shutil.move(str(legacy_ref), str(samples_dir / "sample_legacy.wav"))
 
-    # Normalize and save each new audio sample into samples/
     for audio_path in audio_paths:
         sample_id = str(uuid.uuid4())[:8]
         dst_path = samples_dir / f"sample_{sample_id}.wav"
         _ensure_pcm_wav(str(audio_path), str(dst_path))
 
-    # Run VAD segmentation across all stored samples for this profile
     sample_files = sorted(samples_dir.glob("*.wav"))
     all_segs = []
     for sample_wav in sample_files:
@@ -321,7 +487,6 @@ def train_voice(name: str, audio_paths) -> dict:
             )
             all_segs.extend(sorted(glob(f"{wavs_folder}/*.wav")))
         except AssertionError:
-            # Clip had < 5s of active speech; include directly if >= 1s
             info = sf.info(str(sample_wav))
             if info.duration >= 1.0:
                 all_segs.append(str(sample_wav))
@@ -329,11 +494,8 @@ def train_voice(name: str, audio_paths) -> dict:
     if not all_segs:
         raise ValueError("No usable speech found in the uploaded audio samples.")
 
-    # Average speaker embeddings across all speech segments from all samples
     converter = get_tone_converter()
     target_se = converter.extract_se(all_segs, se_save_path=str(voice_dir / "se.pth"))
-
-    # Save embedding as numpy array
     np.save(str(voice_dir / "speaker_embed.npy"), target_se.cpu().numpy())
 
     return {
@@ -362,9 +524,6 @@ def list_voices() -> list:
                 "sample_count": sample_count,
             })
     return voices
-
-
-_stt_device = None
 
 
 def _register_torch_cuda_dlls():
@@ -403,38 +562,51 @@ def get_stt_model(force_cpu: bool = False):
     return _stt_model
 
 
-def transcribe_audio(audio_path: str) -> str:
-    """Transcribe a recorded audio clip to text using faster-whisper."""
+def transcribe_audio_with_info(audio_path: str, language: Optional[str] = None) -> Dict:
+    """Transcribe audio and return both text and detected/used language metadata."""
     samples, _ = _decode_audio_with_pyav(audio_path, target_sr=16000)
     if samples.size == 0:
-        return ""
+        return {"text": "", "language": None, "language_probability": 0.0}
     peak = float(np.max(np.abs(samples)))
     if peak < 1e-4:
-        return ""
+        return {"text": "", "language": None, "language_probability": 0.0}
     if peak < 0.2:
         samples = (samples * min(0.5 / peak, 10.0)).astype(np.float32)
 
+    lang_key = resolve_language_key(language)
+    whisper_lang = LANGUAGE_CONFIG[lang_key]["whisper_lang"]
+
     model = get_stt_model()
     try:
-        segments, _ = model.transcribe(
+        segments, info = model.transcribe(
             samples,
-            language="en",
+            language=whisper_lang,
             vad_filter=True,
             vad_parameters={"min_silence_duration_ms": 500},
         )
-        return " ".join(seg.text.strip() for seg in segments if seg.text.strip()).strip()
+        text = " ".join(seg.text.strip() for seg in segments if seg.text.strip()).strip()
     except Exception as exc:
         if _stt_device == "cuda":
             print(f"faster-whisper CUDA transcription failed ({exc}), falling back to cpu")
             model = get_stt_model(force_cpu=True)
-            segments, _ = model.transcribe(
+            segments, info = model.transcribe(
                 samples,
-                language="en",
+                language=whisper_lang,
                 vad_filter=True,
                 vad_parameters={"min_silence_duration_ms": 500},
             )
-            return " ".join(seg.text.strip() for seg in segments if seg.text.strip()).strip()
-        raise
+            text = " ".join(seg.text.strip() for seg in segments if seg.text.strip()).strip()
+        else:
+            raise
+
+    detected = whisper_lang or getattr(info, "language", None)
+    prob = float(getattr(info, "language_probability", 1.0 if whisper_lang else 0.0) or 0.0)
+    return {"text": text, "language": detected, "language_probability": round(prob, 3)}
+
+
+def transcribe_audio(audio_path: str, language: Optional[str] = None) -> str:
+    """Transcribe a recorded audio clip to text using faster-whisper."""
+    return transcribe_audio_with_info(audio_path, language=language)["text"]
 
 
 def delete_voice(name: str) -> bool:
