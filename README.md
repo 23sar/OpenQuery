@@ -4,14 +4,14 @@ An Open Query Platform that lets you ask any question using voice or text and re
 
 ## Tech Stack
 
-- **Backend**: Python, FastAPI, Uvicorn
-- **File Parsing**: PyPDF2, python-docx, openpyxl
-- **Embeddings & Vector Search**: sentence-transformers (`all-MiniLM-L6-v2`), FAISS (`IndexFlatIP`)
+- **Backend**: Python, FastAPI, Uvicorn (with NDJSON text + audio streaming)
+- **File Parsing & OCR**: PyMuPDF (`pymupdf`), PyPDF2, RapidOCR (`rapidocr-onnxruntime`), python-docx, openpyxl
+- **Embeddings & Vector Search**: sentence-transformers (`all-MiniLM-L6-v2` on GPU/CPU), FAISS (`IndexFlatIP`)
 - **Web Search**: `ddgs` with Wikipedia Search API fallback
 - **LLM**: Google Gemini (`gemini-3.6-flash` with fallback to `gemini-3.8-flash` / `gemini-3.5-flash-lite`)
-- **Speech-to-Text**: `faster-whisper` (`base`, CPU `int8`)
+- **Speech-to-Text**: `faster-whisper` (`base`, CUDA `float16` when available with CPU `int8` fallback, Silero VAD)
 - **Text-to-Speech & Voice Cloning**: MeloTTS (`EN_INDIA`) + OpenVoice V2 (`ToneColorConverter`)
-- **Frontend**: HTML, CSS, JavaScript (Web Audio API 16 kHz WAV recording)
+- **Frontend**: HTML, CSS, JavaScript (Web Audio API recording, Light/Dark theme, streaming audio queue, native `<dialog>` citation previews)
 
 ## Project Structure
 
@@ -141,10 +141,21 @@ Open **http://localhost:8000** in your browser (interactive API docs are availab
 
 ## Usage Notes
 
-- **First-run downloads**: On the first question, file upload, transcription, or speech synthesis request, `all-MiniLM-L6-v2`, `faster-whisper`, Silero VAD, MeloTTS, and OpenVoice V2 (`myshell-ai/OpenVoiceV2`) checkpoints download automatically into local cache / `OpenVoice/checkpoints_v2/`.
-- **Supported file types**: `.pdf`, `.docx`, `.xlsx`, `.xlsm`, `.txt`, `.md`, `.csv`, `.json`, `.log`, `.py`, `.js`, `.ts`, `.html`, `.xml`, `.yaml`, `.yml`.
+- **First-run downloads**: On the first question, file upload, transcription, or speech synthesis request, `all-MiniLM-L6-v2`, `faster-whisper`, Silero VAD, MeloTTS, OpenVoice V2 (`myshell-ai/OpenVoiceV2`), and `RapidOCR` models download automatically into local cache / `OpenVoice/checkpoints_v2/`.
+- **Supported file types**: `.pdf` (including scanned pages via OCR), `.docx`, `.xlsx`, `.xlsm`, `.txt`, `.md`, `.csv`, `.json`, `.log`, `.py`, `.js`, `.ts`, `.html`, `.xml`, `.yaml`, `.yml`, and images (`.png`, `.jpg`, `.jpeg`, `.webp`, `.bmp`, `.tiff`, `.tif`).
 - **Query modes**: Use **Mode** in the header (`Auto`, `Always Files + Web`, `Web Search Only`, `Uploaded Files Only`) to control answer grounding.
+- **Citations & Streaming**: Answers stream token-by-token (and sentence-by-sentence for voice output) via `POST /ask/stream`. Click any `[Doc N]` or `[Web N]` badge to inspect the extracted source snippet.
 - **Voice profiles**: Upload one or more 10–30 second audio clips (`.wav`, `.mp3`, `.m4a`, `.ogg`, `.flac`) under **Voice Profiles** to create or expand a custom cloned voice.
+
+## Roadmap (5 Steps)
+
+See [ROADMAP.md](ROADMAP.md) for the full 5-step development plan:
+
+1. **Persistent Storage & Multi-Turn Memory** *(Planned)*
+2. **Low-Latency Streaming (Text + Audio)** *(Implemented)*
+3. **Richer Document Intelligence (OCR, Semantic Chunking & Citation Previews)** *(Implemented)*
+4. **Multilingual Voice & Q&A** *(Planned)*
+5. **Testing, Packaging & Production Hardening** *(Planned)*
 
 ## Troubleshooting
 
@@ -157,8 +168,9 @@ Open **http://localhost:8000** in your browser (interactive API docs are availab
 | Method | Endpoint | Description |
 |--------|----------|-------------|
 | `GET` | `/` | Serves the web UI |
-| `POST` | `/upload` | Upload and index a supported document or file |
+| `POST` | `/upload` | Upload and index a supported document, code file, or image (OCR) |
 | `POST` | `/ask` | Ask a question (files, web search, or both) with optional voice output |
+| `POST` | `/ask/stream` | Stream answer tokens and sentence-level TTS audio chunks (NDJSON) |
 | `POST` | `/transcribe` | Transcribe microphone audio to text |
 | `POST` | `/ask/voice` | Voice-in, Q&A, and voice-out in one request |
 | `POST` | `/voices/train` | Train or add clips to a voice profile |

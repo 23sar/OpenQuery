@@ -1,16 +1,20 @@
-"""FastAPI application – Document Q&A System with Voice."""
+"""FastAPI application – OpenQuery Platform (Files, Web Search & Voice)."""
 
 import os
+import re
+import json
+import asyncio
 import base64
 import shutil
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from typing import List, Optional, Tuple
 
 from dotenv import load_dotenv
 from fastapi import FastAPI, UploadFile, File, Form, HTTPException
-from fastapi.responses import HTMLResponse, Response
+from fastapi.responses import HTMLResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
-from typing import List, Optional
 
 from app.voice_engine import (
     generate_speech,
@@ -22,7 +26,13 @@ from app.voice_engine import (
 )
 from app.pdf_processor import extract_text_from_file, chunk_text, SUPPORTED_FILE_EXTENSIONS
 from app.vector_store import VectorStore
-from app.qa_engine import answer_question, clean_text_for_speech
+from app.qa_engine import (
+    answer_question,
+    stream_answer_question,
+    select_relevant_chunks,
+    build_sources,
+    clean_text_for_speech,
+)
 from app.web_search import search_web, should_search_web
 
 # ---------------------------------------------------------------------------
@@ -45,6 +55,9 @@ vector_store = VectorStore()
 # Track uploaded files
 uploaded_files: List[str] = []
 
+# Single-worker executor keeps GPU TTS synthesis sequential per stream
+_tts_executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="tts_stream")
+
 
 # ---------------------------------------------------------------------------
 # Request / Response models
@@ -57,11 +70,14 @@ class QuestionRequest(BaseModel):
 
 class SourceInfo(BaseModel):
     type: str = "file"  # "file" or "web"
+    ref_label: Optional[str] = None
     filename: Optional[str] = None
     page_number: Optional[int] = None
+    section: Optional[str] = None
     relevance_score: Optional[float] = None
     title: Optional[str] = None
     url: Optional[str] = None
+    snippet: Optional[str] = None
 
 
 class AnswerResponse(BaseModel):
@@ -87,76 +103,48 @@ class StatusResponse(BaseModel):
 
 
 # ---------------------------------------------------------------------------
-# Routes
+# Helpers
 # ---------------------------------------------------------------------------
-@app.get("/", response_class=HTMLResponse)
-async def home():
-    """Serve the frontend."""
-    index_path = static_dir / "index.html"
-    return HTMLResponse(content=index_path.read_text(encoding="utf-8"))
+_SENTENCE_END_RE = re.compile(r"(?:(?<=[.!?])\s+|\n{2,})")
 
 
-@app.get("/favicon.ico", include_in_schema=False)
-async def favicon():
-    """Return empty 204 so browser favicon requests don't log 404s."""
-    return Response(status_code=204)
+def _pop_complete_sentences(buffer: str, min_len: int = 28) -> Tuple[List[str], str]:
+    """Extract complete sentences from streaming text buffer while keeping short fragments buffered."""
+    parts = _SENTENCE_END_RE.split(buffer)
+    if len(parts) <= 1:
+        return [], buffer
+
+    completed: List[str] = []
+    acc = ""
+    for part in parts[:-1]:
+        candidate = f"{acc} {part}".strip() if acc else part.strip()
+        if len(candidate) >= min_len:
+            completed.append(candidate)
+            acc = ""
+        else:
+            acc = candidate
+
+    tail = parts[-1]
+    remaining = f"{acc} {tail}".strip() if acc else tail
+    return completed, remaining
 
 
-@app.post("/upload", response_model=UploadResponse)
-async def upload_file(file: UploadFile = File(...)):
-    """Upload a document or file (.pdf, .docx, .xlsx, .txt, .md, .csv, code, etc.) for indexing."""
-    safe_name = Path(file.filename or "").name
-    ext = Path(safe_name).suffix.lower()
-    if ext not in SUPPORTED_FILE_EXTENSIONS:
-        supported_str = ", ".join(sorted(SUPPORTED_FILE_EXTENSIONS))
-        raise HTTPException(
-            status_code=400,
-            detail=f"Unsupported file type '{ext}'. Supported: {supported_str}",
-        )
-
-    # Save uploaded file
-    file_path = UPLOAD_DIR / safe_name
-    with open(file_path, "wb") as f:
-        shutil.copyfileobj(file.file, f)
-
-    # Extract text
+def _synthesize_to_base64(text: str, voice_name: Optional[str]) -> Optional[str]:
+    """Synthesize speech to WAV base64 and clean up temporary output file."""
+    spoken_text = clean_text_for_speech(text) or text.strip()
+    if not spoken_text:
+        return None
+    audio_path = generate_speech(spoken_text, voice_name=voice_name)
     try:
-        pages = extract_text_from_file(str(file_path))
-    except Exception as e:
-        if file_path.exists():
-            file_path.unlink()
-        raise HTTPException(status_code=400, detail=f"Failed to read file: {str(e)}")
-
-    if not pages:
-        raise HTTPException(
-            status_code=400,
-            detail="Could not extract any readable text from the file.",
-        )
-
-    # Chunk text
-    chunks = chunk_text(pages, filename=safe_name)
-
-    # Add to vector store
-    total = vector_store.add_chunks(chunks)
-
-    # Track filename
-    if safe_name not in uploaded_files:
-        uploaded_files.append(safe_name)
-
-    return UploadResponse(
-        filename=safe_name,
-        pages_extracted=len(pages),
-        chunks_created=len(chunks),
-        total_chunks=total,
-    )
+        with open(audio_path, "rb") as af:
+            return base64.b64encode(af.read()).decode("utf-8")
+    finally:
+        if os.path.exists(audio_path):
+            os.remove(audio_path)
 
 
-def _answer_and_synthesize(
-    question: str,
-    voice: Optional[str],
-    mode: Optional[str] = "auto",
-) -> AnswerResponse:
-    """Run file RAG retrieval and/or web search, Gemini generation, and optional TTS."""
+def _prepare_query_context(question: str, mode: Optional[str]):
+    """Validate mode & API key, then retrieve relevant file chunks and web search results."""
     active_mode = (mode or "auto").lower()
     if active_mode not in ("auto", "docs", "web", "both"):
         active_mode = "auto"
@@ -182,10 +170,81 @@ def _answer_and_synthesize(
     if should_search_web(question, relevant_chunks, mode=active_mode):
         web_results = search_web(question, max_results=5)
 
+    used_chunks = select_relevant_chunks(relevant_chunks, web_results=web_results)
+    return active_mode, api_key, used_chunks, web_results
+
+
+# ---------------------------------------------------------------------------
+# Routes
+# ---------------------------------------------------------------------------
+@app.get("/", response_class=HTMLResponse)
+async def home():
+    """Serve the frontend."""
+    index_path = static_dir / "index.html"
+    return HTMLResponse(content=index_path.read_text(encoding="utf-8"))
+
+
+@app.get("/favicon.ico", include_in_schema=False)
+async def favicon():
+    """Return empty 204 so browser favicon requests don't log 404s."""
+    return Response(status_code=204)
+
+
+@app.post("/upload", response_model=UploadResponse)
+async def upload_file(file: UploadFile = File(...)):
+    """Upload a document, code file, or image (.pdf, .docx, .xlsx, .png, .jpg, etc.) for indexing."""
+    safe_name = Path(file.filename or "").name
+    ext = Path(safe_name).suffix.lower()
+    if ext not in SUPPORTED_FILE_EXTENSIONS:
+        supported_str = ", ".join(sorted(SUPPORTED_FILE_EXTENSIONS))
+        raise HTTPException(
+            status_code=400,
+            detail=f"Unsupported file type '{ext}'. Supported: {supported_str}",
+        )
+
+    file_path = UPLOAD_DIR / safe_name
+    with open(file_path, "wb") as f:
+        shutil.copyfileobj(file.file, f)
+
+    try:
+        pages = extract_text_from_file(str(file_path))
+    except Exception as e:
+        if file_path.exists():
+            file_path.unlink()
+        raise HTTPException(status_code=400, detail=f"Failed to read file: {str(e)}")
+
+    if not pages:
+        raise HTTPException(
+            status_code=400,
+            detail="Could not extract any readable text from the file.",
+        )
+
+    chunks = chunk_text(pages, filename=safe_name)
+    total = vector_store.add_chunks(chunks)
+
+    if safe_name not in uploaded_files:
+        uploaded_files.append(safe_name)
+
+    return UploadResponse(
+        filename=safe_name,
+        pages_extracted=len(pages),
+        chunks_created=len(chunks),
+        total_chunks=total,
+    )
+
+
+def _answer_and_synthesize(
+    question: str,
+    voice: Optional[str],
+    mode: Optional[str] = "auto",
+) -> AnswerResponse:
+    """Run file RAG retrieval and/or web search, Gemini generation, and optional TTS."""
+    active_mode, api_key, used_chunks, web_results = _prepare_query_context(question, mode)
+
     try:
         result = answer_question(
             question=question,
-            context_chunks=relevant_chunks,
+            context_chunks=used_chunks,
             api_key=api_key,
             web_results=web_results,
             mode=active_mode,
@@ -197,14 +256,10 @@ def _answer_and_synthesize(
         )
 
     audio_b64 = None
-    if voice is not None:
+    if voice is not None and voice != "":
         try:
             voice_name = voice if voice != "default" else None
-            spoken_text = clean_text_for_speech(result["answer"]) or result["answer"]
-            audio_path = generate_speech(spoken_text, voice_name=voice_name)
-            with open(audio_path, "rb") as af:
-                audio_b64 = base64.b64encode(af.read()).decode("utf-8")
-            os.remove(audio_path)
+            audio_b64 = _synthesize_to_base64(result["answer"], voice_name)
         except Exception as e:
             print(f"Voice generation error: {e}")
 
@@ -215,6 +270,122 @@ def _answer_and_synthesize(
 async def ask_question(request: QuestionRequest):
     """Ask any question using uploaded files, web search, or general knowledge."""
     return _answer_and_synthesize(request.question, request.voice, mode=request.mode)
+
+
+@app.post("/ask/stream")
+async def ask_question_stream(request: QuestionRequest):
+    """Stream answer tokens and optional sentence-level TTS audio chunks as NDJSON."""
+    active_mode, api_key, used_chunks, web_results = await asyncio.to_thread(
+        _prepare_query_context,
+        request.question,
+        request.mode,
+    )
+    sources = build_sources(used_chunks, web_results=web_results)
+    wants_audio = request.voice is not None and request.voice != ""
+    voice_name = (request.voice if request.voice != "default" else None) if wants_audio else None
+
+    async def event_generator():
+        yield json.dumps({"type": "sources", "sources": sources}) + "\n"
+
+        loop = asyncio.get_running_loop()
+        token_queue: asyncio.Queue = asyncio.Queue()
+        audio_queue: asyncio.Queue = asyncio.Queue()
+        pending_tts_tasks = []
+        audio_idx = 0
+
+        def _produce_tokens():
+            try:
+                for delta in stream_answer_question(
+                    question=request.question,
+                    context_chunks=used_chunks,
+                    api_key=api_key,
+                    web_results=web_results,
+                    mode=active_mode,
+                ):
+                    loop.call_soon_threadsafe(token_queue.put_nowait, ("token", delta))
+            except Exception as exc:
+                loop.call_soon_threadsafe(token_queue.put_nowait, ("error", str(exc)))
+            finally:
+                loop.call_soon_threadsafe(token_queue.put_nowait, ("eof", None))
+
+        def _schedule_tts(sentence_text: str):
+            nonlocal audio_idx
+            idx = audio_idx
+            audio_idx += 1
+
+            async def _run_one():
+                try:
+                    b64 = await loop.run_in_executor(
+                        _tts_executor,
+                        _synthesize_to_base64,
+                        sentence_text,
+                        voice_name,
+                    )
+                    if b64:
+                        await audio_queue.put({
+                            "type": "audio",
+                            "index": idx,
+                            "audio_base64": b64,
+                            "text": sentence_text,
+                        })
+                except Exception as exc:
+                    print(f"Streaming TTS error (chunk {idx}): {exc}")
+
+            pending_tts_tasks.append(asyncio.create_task(_run_one()))
+
+        producer_future = loop.run_in_executor(None, _produce_tokens)
+        full_answer_parts: List[str] = []
+        speech_buffer = ""
+        token_done = False
+
+        try:
+            while not token_done or not token_queue.empty():
+                while not audio_queue.empty():
+                    yield json.dumps(audio_queue.get_nowait()) + "\n"
+
+                kind, payload = await token_queue.get()
+                if kind == "token":
+                    full_answer_parts.append(payload)
+                    yield json.dumps({"type": "token", "text": payload}) + "\n"
+                    if wants_audio:
+                        speech_buffer += payload
+                        sentences, speech_buffer = _pop_complete_sentences(speech_buffer)
+                        for sent in sentences:
+                            _schedule_tts(sent)
+                elif kind == "error":
+                    yield json.dumps({"type": "error", "detail": payload}) + "\n"
+                    return
+                elif kind == "eof":
+                    token_done = True
+
+            if wants_audio and speech_buffer.strip():
+                _schedule_tts(speech_buffer.strip())
+
+            if pending_tts_tasks:
+                tts_watcher = asyncio.gather(*pending_tts_tasks)
+                while not tts_watcher.done() or not audio_queue.empty():
+                    try:
+                        item = await asyncio.wait_for(audio_queue.get(), timeout=0.1)
+                        yield json.dumps(item) + "\n"
+                    except asyncio.TimeoutError:
+                        continue
+                await tts_watcher
+                while not audio_queue.empty():
+                    yield json.dumps(audio_queue.get_nowait()) + "\n"
+
+            yield json.dumps({"type": "done", "answer": "".join(full_answer_parts)}) + "\n"
+        finally:
+            if not producer_future.done():
+                producer_future.cancel()
+            for t in pending_tts_tasks:
+                if not t.done():
+                    t.cancel()
+
+    return StreamingResponse(
+        event_generator(),
+        media_type="application/x-ndjson",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+    )
 
 
 @app.post("/transcribe")
@@ -278,9 +449,8 @@ async def reset():
     vector_store.clear()
     uploaded_files.clear()
 
-    # Remove uploaded files
     for f in UPLOAD_DIR.iterdir():
-        if f.is_file():
+        if f.is_file() and f.name != ".gitkeep":
             f.unlink()
 
     return {"message": "All documents cleared successfully."}
