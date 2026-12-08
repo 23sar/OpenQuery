@@ -28,13 +28,17 @@ OpenQuery/
 │   ├── voice_engine.py      # STT, voice training, MeloTTS + OpenVoice V2 cloning
 │   └── static/
 │       └── index.html       # Web UI
-├── presentation/            # Project presentation and visual assets
 ├── storage/                 # Persisted FAISS index, chunk metadata, and chat history
+├── tests/                   # Automated pytest unit and API integration tests
 ├── uploads/                 # Uploaded files
 ├── voices/                  # Saved voice profiles and embeddings
 ├── audio_output/            # Temporary generated audio
+├── Dockerfile               # Container build definition
+├── docker-compose.yml       # Docker Compose service configuration
 ├── setup.sh                 # Automated environment setup script (macOS/Linux)
-├── requirements.txt
+├── requirements.txt         # Base Python dependencies
+├── requirements-cuda.txt    # CUDA 12.6 PyTorch + base dependencies
+├── requirements-dev.txt     # Test dependencies (pytest, httpx)
 ├── .env.example
 └── README.md
 ```
@@ -157,7 +161,30 @@ See [ROADMAP.md](ROADMAP.md) for the full 5-step development plan:
 2. **Low-Latency Streaming (Text + Audio)** *(Implemented)*
 3. **Richer Document Intelligence (OCR, Semantic Chunking & Citation Previews)** *(Implemented)*
 4. **Multilingual Voice & Q&A** *(Implemented)*
-5. **Testing, Packaging & Production Hardening** *(Planned)*
+5. **Testing, Packaging & Production Hardening** *(Implemented)*
+
+## Testing & Docker
+
+**Run the automated test suite:**
+```bash
+pip install -r requirements-dev.txt
+pytest -v
+```
+
+**Optional NVIDIA CUDA 12.6 installation:**
+```bash
+pip install -r requirements-cuda.txt
+```
+
+**Run with Docker Compose:**
+```bash
+docker compose up --build
+```
+
+**Optional hardening environment variables (`.env`):**
+- `OPENQUERY_MAX_UPLOAD_MB=50` — maximum upload size per file (`413` if exceeded)
+- `OPENQUERY_ACCESS_TOKEN` — if set, requires `Authorization: Bearer <token>` or `X-API-Key: <token>` on API routes
+- `OPENQUERY_RATE_LIMIT_RPM=0` — per-IP requests-per-minute limit on query/upload/voice routes (`0` disables)
 
 ## Troubleshooting
 
@@ -170,6 +197,7 @@ See [ROADMAP.md](ROADMAP.md) for the full 5-step development plan:
 | Method | Endpoint | Description |
 |--------|----------|-------------|
 | `GET` | `/` | Serves the web UI |
+| `GET` | `/health` | Readiness probe (GPU availability, Gemini config, index counts) |
 | `POST` | `/upload` | Upload and index a supported document, code file, or image (OCR) |
 | `POST` | `/ask` | Ask a question (files, web search, or both) with optional voice output |
 | `POST` | `/ask/stream` | Stream answer tokens and sentence-level TTS audio chunks (NDJSON) |

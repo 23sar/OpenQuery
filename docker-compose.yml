@@ -1,0 +1,21 @@
+services:
+  openquery:
+    build: .
+    container_name: openquery
+    ports:
+      - "8000:8000"
+    env_file:
+      - .env
+    volumes:
+      - ./storage:/app/storage
+      - ./uploads:/app/uploads
+      - ./voices:/app/voices
+    restart: unless-stopped
+    # Uncomment for NVIDIA GPU passthrough with nvidia-container-toolkit:
+    # deploy:
+    #   resources:
+    #     reservations:
+    #       devices:
+    #         - driver: nvidia
+    #           count: 1
+    #           capabilities: [gpu]

@@ -8,7 +8,7 @@ This document tracks the 5-step evolution plan for **OpenQuery**.
 | **2** | Low-Latency Streaming (Text + Audio) | **Implemented** | Stream Gemini text tokens via NDJSON (`POST /ask/stream`) and synthesize/play TTS audio sentence-by-sentence concurrently. |
 | **3** | Richer Document Intelligence | **Implemented** | Local OCR via `RapidOCR` + `PyMuPDF` for scanned PDFs and image uploads (`.png`, `.jpg`, `.jpeg`, `.webp`, `.bmp`, `.tiff`), structure/section-aware chunking, and clickable `[Doc N]` / `[Web N]` citation preview dialogs. |
 | **4** | Multilingual Voice & Q&A | **Implemented** | Auto-detect or select language (`auto`, `en-in`, `en-us`, `en-gb`, `hi`, `es`, `fr`, `de`, `ja`, `ko`, `zh`, `pt`) across Whisper STT, Gemini Q&A, MeloTTS/gTTS, OpenVoice V2, and the web UI. |
-| **5** | Testing, Packaging & Production Hardening | Planned | Automated `pytest` suite across API/RAG/voice pipelines, CUDA-aware Docker/packaging setup, and optional authentication & per-user workspaces. |
+| **5** | Testing, Packaging & Production Hardening | **Implemented** | Automated `pytest` suite (`tests/`), `GET /health` readiness endpoint, `requirements-cuda.txt` / `requirements-dev.txt`, `Dockerfile` + `docker-compose.yml`, upload size limits, optional access token auth, and optional per-IP rate limiting. |
 
 ---
 
@@ -35,6 +35,7 @@ This document tracks the 5-step evolution plan for **OpenQuery**.
 - Updated `clean_text_for_speech()`, `detect_text_language()`, and `build_prompt()` in [app/qa_engine.py](app/qa_engine.py) and `_pop_complete_sentences()` in [app/main.py](app/main.py) to preserve Latin, CJK, and Devanagari punctuation and answer in the requested/detected language.
 - Added `GET /languages` and `language` support on `/ask`, `/ask/stream`, `/transcribe`, and `/ask/voice`, plus a persisted **Lang** selector in [app/static/index.html](app/static/index.html).
 
-### Step 5: Testing, Packaging & Production Hardening *(Planned)*
-- Expand automated `pytest` coverage across all modes (`auto`, `both`, `web`, `docs`, voice, streaming, OCR).
-- Provide CUDA/CPU container images, environment healthchecks, and optional user authentication / rate limiting for multi-user deployment.
+### Step 5: Testing, Packaging & Production Hardening *(Implemented)*
+- Added permanent `pytest` unit and API integration test suites in [tests/test_document_and_storage.py](tests/test_document_and_storage.py) and [tests/test_api_and_modes.py](tests/test_api_and_modes.py) covering OCR, semantic chunking, persistent FAISS/chat stores, modes (`auto`, `both`, `web`, `docs`), streaming NDJSON, voice routes, upload limits, auth, and rate limiting.
+- Added [Dockerfile](Dockerfile), [docker-compose.yml](docker-compose.yml), [.dockerignore](.dockerignore), [requirements-cuda.txt](requirements-cuda.txt), and [requirements-dev.txt](requirements-dev.txt).
+- Added `GET /health`, `OPENQUERY_MAX_UPLOAD_MB` upload size enforcement (`413`), optional `OPENQUERY_ACCESS_TOKEN` Bearer/API-key protection (`401`), and optional `OPENQUERY_RATE_LIMIT_RPM` sliding-window rate limiting (`429`) in [app/main.py](app/main.py).

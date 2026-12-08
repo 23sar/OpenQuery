@@ -2,21 +2,26 @@
 
 import os
 import re
+import hmac
+import time
 import json
 import asyncio
 import base64
 import shutil
+from collections import defaultdict, deque
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import List, Optional, Tuple, Dict
 
+import torch
 from dotenv import load_dotenv
-from fastapi import FastAPI, UploadFile, File, Form, HTTPException, Query
-from fastapi.responses import HTMLResponse, Response, StreamingResponse
+from fastapi import FastAPI, UploadFile, File, Form, HTTPException, Query, Request
+from fastapi.responses import HTMLResponse, JSONResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from app.voice_engine import (
+    DEVICE,
     generate_speech,
     train_voice,
     list_voices,
@@ -62,6 +67,78 @@ chat_store = ChatStore(storage_dir=STORAGE_DIR)
 
 # Single-worker executor keeps GPU TTS synthesis sequential per stream
 _tts_executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="tts_stream")
+
+_PUBLIC_PATHS = {"/", "/health", "/favicon.ico", "/docs", "/openapi.json", "/redoc"}
+_RATE_BUCKETS: Dict[str, deque] = defaultdict(deque)
+
+
+def _get_max_upload_bytes() -> int:
+    try:
+        mb = float(os.getenv("OPENQUERY_MAX_UPLOAD_MB", "50"))
+    except ValueError:
+        mb = 50.0
+    return max(1, int(mb * 1024 * 1024))
+
+
+def _save_upload_limited(upload: UploadFile, dest: Path) -> int:
+    """Stream an UploadFile to disk while enforcing OPENQUERY_MAX_UPLOAD_MB."""
+    max_bytes = _get_max_upload_bytes()
+    written = 0
+    try:
+        with open(dest, "wb") as out_f:
+            while True:
+                chunk = upload.file.read(1024 * 1024)
+                if not chunk:
+                    break
+                written += len(chunk)
+                if written > max_bytes:
+                    raise HTTPException(
+                        status_code=413,
+                        detail=f"File exceeds upload limit ({max_bytes // (1024 * 1024)} MB).",
+                    )
+                out_f.write(chunk)
+    except HTTPException:
+        if dest.exists():
+            dest.unlink()
+        raise
+    return written
+
+
+@app.middleware("http")
+async def security_and_rate_limit_middleware(request: Request, call_next):
+    """Enforce optional OPENQUERY_ACCESS_TOKEN and OPENQUERY_RATE_LIMIT_RPM."""
+    path = request.url.path
+    is_public = path in _PUBLIC_PATHS or path.startswith("/static/")
+
+    expected_token = (os.getenv("OPENQUERY_ACCESS_TOKEN") or "").strip()
+    if expected_token and not is_public:
+        auth_header = request.headers.get("authorization", "")
+        bearer = auth_header[7:].strip() if auth_header.lower().startswith("bearer ") else ""
+        api_key_hdr = (request.headers.get("x-api-key") or "").strip()
+        provided = bearer or api_key_hdr
+        if not provided or not hmac.compare_digest(provided, expected_token):
+            return JSONResponse(status_code=401, content={"detail": "Unauthorized"})
+
+    try:
+        rpm = int(os.getenv("OPENQUERY_RATE_LIMIT_RPM", "0") or "0")
+    except ValueError:
+        rpm = 0
+
+    if rpm > 0 and path.startswith(("/ask", "/transcribe", "/upload", "/voices/train")):
+        client_ip = request.client.host if request.client else "unknown"
+        now = time.monotonic()
+        bucket = _RATE_BUCKETS[client_ip]
+        while bucket and now - bucket[0] >= 60.0:
+            bucket.popleft()
+        if len(bucket) >= rpm:
+            return JSONResponse(
+                status_code=429,
+                content={"detail": f"Rate limit exceeded ({rpm} requests/min)."},
+                headers={"Retry-After": "60"},
+            )
+        bucket.append(now)
+
+    return await call_next(request)
 
 
 # ---------------------------------------------------------------------------
@@ -226,6 +303,22 @@ async def favicon():
     return Response(status_code=204)
 
 
+@app.get("/health")
+async def health_check():
+    """Readiness probe reporting GPU availability, API configuration, and index counts."""
+    api_key = os.getenv("GOOGLE_API_KEY")
+    gpu_available = bool(torch.cuda.is_available())
+    return {
+        "status": "ok",
+        "device": DEVICE,
+        "gpu_available": gpu_available,
+        "gpu_name": torch.cuda.get_device_name(0) if gpu_available else None,
+        "gemini_configured": bool(api_key and api_key != "your-gemini-api-key-here"),
+        "indexed_files": len(vector_store.get_uploaded_files()),
+        "indexed_chunks": vector_store.total_chunks,
+    }
+
+
 @app.post("/upload", response_model=UploadResponse)
 async def upload_file(file: UploadFile = File(...)):
     """Upload a document, code file, or image (.pdf, .docx, .xlsx, .png, .jpg, etc.) for indexing."""
@@ -239,8 +332,7 @@ async def upload_file(file: UploadFile = File(...)):
         )
 
     file_path = UPLOAD_DIR / safe_name
-    with open(file_path, "wb") as f:
-        shutil.copyfileobj(file.file, f)
+    _save_upload_limited(file, file_path)
 
     try:
         pages = extract_text_from_file(str(file_path))
@@ -617,8 +709,7 @@ async def train_voice_profile(
     try:
         for idx, f_item in enumerate(uploaded):
             temp_path = VOICE_UPLOAD_DIR / f"temp_{idx}_{Path(f_item.filename).name}"
-            with open(temp_path, "wb") as out_f:
-                shutil.copyfileobj(f_item.file, out_f)
+            _save_upload_limited(f_item, temp_path)
             temp_paths.append(str(temp_path))
 
         result = train_voice(name, temp_paths)
