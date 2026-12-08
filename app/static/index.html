@@ -383,6 +383,11 @@
             white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
         }
         .file-item .file-info .meta { color: var(--text-muted); font-size: 0.72rem; margin-top: 2px; }
+        .file-item .fdel {
+            background: none; border: none; color: var(--text-muted);
+            cursor: pointer; font-size: 0.95rem; padding: 2px 5px; border-radius: 4px;
+        }
+        .file-item .fdel:hover { color: var(--danger); background: var(--danger-bg); }
 
         /* Voice Training */
         .voice-train-row { display: flex; gap: 8px; margin-bottom: 8px; }
@@ -930,6 +935,9 @@
                     <option value="web">Mode: Web Search Only</option>
                     <option value="docs">Mode: Uploaded Files Only</option>
                 </select>
+                <button type="button" class="pill-btn" id="newChatBtn" onclick="startNewChat()" title="Start a new conversation (keeps uploaded files)">
+                    New Chat
+                </button>
                 <button type="button" class="pill-btn" id="voiceChatBtn" onclick="toggleVoiceChat()" title="Automatically speak answers and auto-send on pause when using voice input">
                     Voice Chat: OFF
                 </button>
@@ -1292,22 +1300,52 @@
     });
     fileInput.addEventListener('change', () => { [...fileInput.files].forEach(uploadFile); fileInput.value = ''; });
 
+    function _createFileItemElement(fname, metaText, statusClass = 'dot') {
+        const item = document.createElement('div');
+        item.className = 'file-item';
+        item.dataset.filename = fname;
+        item.innerHTML = `<span class="${statusClass}"></span><div class="file-info"><div class="name"></div><div class="meta"></div></div>`;
+        item.querySelector('.name').textContent = fname;
+        item.querySelector('.meta').textContent = metaText;
+        if (statusClass === 'dot') {
+            const delBtn = document.createElement('button');
+            delBtn.type = 'button';
+            delBtn.className = 'fdel';
+            delBtn.textContent = '\u00d7';
+            delBtn.title = `Remove ${fname}`;
+            delBtn.setAttribute('aria-label', `Remove ${fname}`);
+            delBtn.onclick = () => deleteFile(fname);
+            item.appendChild(delBtn);
+        }
+        return item;
+    }
+
+    async function deleteFile(fname) {
+        try {
+            const res = await fetch(`/files/${encodeURIComponent(fname)}`, { method: 'DELETE' });
+            if (res.ok) {
+                fileList.querySelectorAll('.file-item').forEach((el) => {
+                    if (el.dataset.filename === fname) el.remove();
+                });
+                await refreshStatus();
+            }
+        } catch (_) {}
+    }
+
     async function refreshStatus() {
         try {
             const res = await fetch('/status');
             if (!res.ok) return;
             const data = await res.json();
-            const count = (data.uploaded_files || []).length;
+            const files = data.uploaded_files || [];
+            const count = files.length;
             indexStats.textContent = `${count} ${count === 1 ? 'file' : 'files'} \u2022 ${data.total_chunks || 0} chunks`;
-            if (fileList.children.length === 0 && count > 0) {
-                data.uploaded_files.forEach((fname) => {
-                    const item = document.createElement('div');
-                    item.className = 'file-item';
-                    item.innerHTML = `<span class="dot"></span><div class="file-info"><div class="name"></div><div class="meta">Indexed in vector store</div></div>`;
-                    item.querySelector('.name').textContent = fname;
-                    fileList.appendChild(item);
-                });
-            }
+            const existingNames = new Set(Array.from(fileList.querySelectorAll('.file-item')).map(el => el.dataset.filename));
+            files.forEach((fname) => {
+                if (!existingNames.has(fname)) {
+                    fileList.appendChild(_createFileItemElement(fname, 'Persisted in vector store', 'dot'));
+                }
+            });
         } catch (_) {}
     }
 
@@ -1315,11 +1353,8 @@
         const formData = new FormData();
         formData.append('file', file);
         const tempId = 'f-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6);
-        const item = document.createElement('div');
-        item.className = 'file-item';
+        const item = _createFileItemElement(file.name, 'Extracting & indexing...', 'dot loading');
         item.id = tempId;
-        item.innerHTML = `<span class="dot loading"></span><div class="file-info"><div class="name"></div><div class="meta">Extracting &amp; indexing...</div></div>`;
-        item.querySelector('.name').textContent = file.name;
         fileList.appendChild(item);
 
         try {
@@ -1331,9 +1366,15 @@
                 el.querySelector('.meta').textContent = data.detail || 'Failed';
                 return;
             }
-            el.querySelector('.dot').className = 'dot';
-            el.querySelector('.name').textContent = data.filename;
-            el.querySelector('.meta').textContent = `${data.pages_extracted} pages/sec \u2022 ${data.chunks_created} chunks`;
+            // Remove older item if file was re-uploaded/replaced
+            fileList.querySelectorAll('.file-item').forEach((existing) => {
+                if (existing !== el && existing.dataset.filename === data.filename) existing.remove();
+            });
+            el.replaceWith(_createFileItemElement(
+                data.filename,
+                `${data.pages_extracted} pages/sec \u2022 ${data.chunks_created} chunks`,
+                'dot'
+            ));
             await refreshStatus();
         } catch (err) {
             const el = document.getElementById(tempId);
@@ -1777,7 +1818,81 @@
         askQuestion();
     }
 
-    // ---- Streaming Ask Question ----
+    // ---- Multi-Turn Conversation Memory & Streaming Ask ----
+    let chatHistory = []; // [{ role: 'user' | 'assistant', content: '...' }]
+
+    function _appendSourceChipsToFooter(footerEl, sources, sourceMap) {
+        (sources || []).forEach((s) => {
+            if (s.ref_label) sourceMap.set(s.ref_label, s);
+            const chip = document.createElement('button');
+            chip.type = 'button';
+            chip.className = 'source-tag' + (s.type === 'web' ? ' web-link' : '');
+            if (s.type === 'web') {
+                chip.textContent = `${s.ref_label ? s.ref_label + ': ' : 'Web: '}${s.title || s.url}`;
+            } else {
+                const nameSpan = document.createElement('span');
+                nameSpan.textContent = `${s.ref_label ? '[' + s.ref_label + '] ' : ''}${s.filename || 'File'}`;
+                const pageSpan = document.createElement('span');
+                pageSpan.className = 'page';
+                pageSpan.textContent = `p.${s.page_number || 1}`;
+                chip.appendChild(nameSpan);
+                chip.appendChild(pageSpan);
+            }
+            chip.addEventListener('click', () => openCitationModal(s));
+            footerEl.appendChild(chip);
+        });
+    }
+
+    async function loadHistory() {
+        try {
+            const res = await fetch('/history?session_id=default');
+            if (!res.ok) return;
+            const data = await res.json();
+            const msgs = data.messages || [];
+            if (!msgs.length) return;
+
+            emptyState.style.display = 'none';
+            chatHistory = msgs.map(m => ({ role: m.role, content: m.content }));
+
+            for (let i = 0; i < msgs.length; i++) {
+                const m = msgs[i];
+                if (m.role !== 'user') continue;
+                const next = (i + 1 < msgs.length && msgs[i + 1].role === 'assistant') ? msgs[i + 1] : null;
+                if (next) i += 1;
+
+                const entry = document.createElement('div');
+                entry.className = 'chat-entry';
+                entry.innerHTML = `
+                    <div class="chat-question"><div class="bubble"></div></div>
+                    <div class="chat-answer">
+                        <div class="avatar">OQ</div>
+                        <div class="content">
+                            <div class="answer-card"><div class="answer-body"></div></div>
+                            <div class="answer-footer"></div>
+                        </div>
+                    </div>`;
+                entry.querySelector('.bubble').textContent = m.content;
+                const sourceMap = new Map();
+                const footerEl = entry.querySelector('.answer-footer');
+                if (next) {
+                    _appendSourceChipsToFooter(footerEl, next.sources || [], sourceMap);
+                    renderFormattedAnswer(entry.querySelector('.answer-body'), next.content || '', sourceMap);
+                }
+                chatContainer.appendChild(entry);
+            }
+            chatArea.scrollTop = chatArea.scrollHeight;
+        } catch (_) {}
+    }
+
+    async function startNewChat() {
+        stopCurrentPlayback();
+        audioStore.clear();
+        chatHistory = [];
+        try { await fetch('/history?session_id=default', { method: 'DELETE' }); } catch (_) {}
+        chatContainer.replaceChildren(emptyState);
+        emptyState.style.display = 'block';
+    }
+
     async function askQuestion() {
         if (isRecording) { await stopMic(false); return; }
 
@@ -1848,29 +1963,16 @@
         }
 
         function renderSourceChips(sources) {
-            (sources || []).forEach((s) => {
-                if (s.ref_label) sourceMap.set(s.ref_label, s);
-                const chip = document.createElement('button');
-                chip.type = 'button';
-                chip.className = 'source-tag' + (s.type === 'web' ? ' web-link' : '');
-                if (s.type === 'web') {
-                    chip.textContent = `${s.ref_label ? s.ref_label + ': ' : 'Web: '}${s.title || s.url}`;
-                } else {
-                    const nameSpan = document.createElement('span');
-                    nameSpan.textContent = `${s.ref_label ? '[' + s.ref_label + '] ' : ''}${s.filename || 'File'}`;
-                    const pageSpan = document.createElement('span');
-                    pageSpan.className = 'page';
-                    pageSpan.textContent = `p.${s.page_number || 1}`;
-                    chip.appendChild(nameSpan);
-                    chip.appendChild(pageSpan);
-                }
-                chip.addEventListener('click', () => openCitationModal(s));
-                footerEl.appendChild(chip);
-            });
+            _appendSourceChipsToFooter(footerEl, sources, sourceMap);
         }
 
         try {
-            const body = { question, mode: selectedMode };
+            const body = {
+                question,
+                mode: selectedMode,
+                session_id: 'default',
+                history: chatHistory.slice(-8),
+            };
             if (selectedVoice) body.voice = selectedVoice;
 
             const res = await fetch('/ask/stream', {
@@ -1942,6 +2044,10 @@
 
             statusEl.replaceChildren();
             if (currentPlayingEntryId === entryId) activeStreamDone = true;
+            if (fullText) {
+                chatHistory.push({ role: 'user', content: question });
+                chatHistory.push({ role: 'assistant', content: fullText });
+            }
         } catch (err) {
             const card = entry.querySelector('.answer-card');
             if (card) card.outerHTML = `<div class="error-msg">Something went wrong: ${escHtml(err.message)}</div>`;
@@ -2050,13 +2156,9 @@
     // ---- Reset ----
     async function resetAll() {
         if (!confirm('Clear all uploaded files?')) return;
-        stopCurrentPlayback();
-        audioStore.clear();
         await fetch('/reset', { method: 'DELETE' });
         fileList.innerHTML = '';
         await refreshStatus();
-        chatContainer.replaceChildren(emptyState);
-        emptyState.style.display = 'block';
     }
 
     function escHtml(str) { const d = document.createElement('div'); d.textContent = String(str ?? ''); return d.innerHTML; }
@@ -2064,6 +2166,7 @@
     // Initial hydration
     loadVoices();
     refreshStatus();
+    loadHistory();
 </script>
 </body>
 </html>

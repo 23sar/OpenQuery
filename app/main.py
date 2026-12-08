@@ -1,4 +1,4 @@
-"""FastAPI application – OpenQuery Platform (Files, Web Search & Voice)."""
+"""FastAPI application – OpenQuery Platform (Files, Web Search, Memory & Voice)."""
 
 import os
 import re
@@ -8,10 +8,10 @@ import base64
 import shutil
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-from typing import List, Optional, Tuple
+from typing import List, Optional, Tuple, Dict
 
 from dotenv import load_dotenv
-from fastapi import FastAPI, UploadFile, File, Form, HTTPException
+from fastapi import FastAPI, UploadFile, File, Form, HTTPException, Query
 from fastapi.responses import HTMLResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
@@ -26,9 +26,11 @@ from app.voice_engine import (
 )
 from app.pdf_processor import extract_text_from_file, chunk_text, SUPPORTED_FILE_EXTENSIONS
 from app.vector_store import VectorStore
+from app.chat_store import ChatStore
 from app.qa_engine import (
     answer_question,
     stream_answer_question,
+    build_retrieval_query,
     select_relevant_chunks,
     build_sources,
     clean_text_for_speech,
@@ -43,17 +45,18 @@ load_dotenv()
 UPLOAD_DIR = Path("uploads")
 UPLOAD_DIR.mkdir(exist_ok=True)
 
+STORAGE_DIR = Path("storage")
+STORAGE_DIR.mkdir(exist_ok=True)
+
 app = FastAPI(title="Open Query Platform")
 
 # Serve static files (frontend)
 static_dir = Path(__file__).parent / "static"
 app.mount("/static", StaticFiles(directory=str(static_dir)), name="static")
 
-# Global vector store instance (in-memory for simplicity)
-vector_store = VectorStore()
-
-# Track uploaded files
-uploaded_files: List[str] = []
+# Persistent vector store and multi-turn chat history
+vector_store = VectorStore(storage_dir=STORAGE_DIR)
+chat_store = ChatStore(storage_dir=STORAGE_DIR)
 
 # Single-worker executor keeps GPU TTS synthesis sequential per stream
 _tts_executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="tts_stream")
@@ -62,10 +65,17 @@ _tts_executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="tts_stream
 # ---------------------------------------------------------------------------
 # Request / Response models
 # ---------------------------------------------------------------------------
+class ChatTurn(BaseModel):
+    role: str
+    content: str
+
+
 class QuestionRequest(BaseModel):
     question: str
     voice: Optional[str] = None  # voice profile name for TTS output
     mode: Optional[str] = "auto"  # auto | docs | web | both
+    history: Optional[List[ChatTurn]] = None
+    session_id: Optional[str] = "default"
 
 
 class SourceInfo(BaseModel):
@@ -143,7 +153,27 @@ def _synthesize_to_base64(text: str, voice_name: Optional[str]) -> Optional[str]
             os.remove(audio_path)
 
 
-def _prepare_query_context(question: str, mode: Optional[str]):
+def _resolve_history(
+    explicit_history: Optional[List[ChatTurn]],
+    session_id: Optional[str],
+) -> Tuple[str, List[Dict]]:
+    """Return normalized session_id and conversation history turns."""
+    sid = (session_id or "default").strip() or "default"
+    if explicit_history is not None:
+        turns = [{"role": t.role, "content": t.content} for t in explicit_history]
+    else:
+        turns = [
+            {"role": m["role"], "content": m["content"]}
+            for m in chat_store.get_messages(sid, limit=8)
+        ]
+    return sid, turns
+
+
+def _prepare_query_context(
+    question: str,
+    mode: Optional[str],
+    history: Optional[List[Dict]] = None,
+):
     """Validate mode & API key, then retrieve relevant file chunks and web search results."""
     active_mode = (mode or "auto").lower()
     if active_mode not in ("auto", "docs", "web", "both"):
@@ -162,13 +192,15 @@ def _prepare_query_context(question: str, mode: Optional[str]):
             detail="GOOGLE_API_KEY not configured. Please set it in the .env file.",
         )
 
+    retrieval_query = build_retrieval_query(question, history)
+
     relevant_chunks = []
     if active_mode != "web" and vector_store.total_chunks > 0:
-        relevant_chunks = vector_store.search(question, top_k=5)
+        relevant_chunks = vector_store.search(retrieval_query, top_k=5)
 
     web_results = []
-    if should_search_web(question, relevant_chunks, mode=active_mode):
-        web_results = search_web(question, max_results=5)
+    if should_search_web(retrieval_query, relevant_chunks, mode=active_mode):
+        web_results = search_web(retrieval_query, max_results=5)
 
     used_chunks = select_relevant_chunks(relevant_chunks, web_results=web_results)
     return active_mode, api_key, used_chunks, web_results
@@ -214,6 +246,8 @@ async def upload_file(file: UploadFile = File(...)):
         raise HTTPException(status_code=400, detail=f"Failed to read file: {str(e)}")
 
     if not pages:
+        if file_path.exists():
+            file_path.unlink()
         raise HTTPException(
             status_code=400,
             detail="Could not extract any readable text from the file.",
@@ -221,9 +255,6 @@ async def upload_file(file: UploadFile = File(...)):
 
     chunks = chunk_text(pages, filename=safe_name)
     total = vector_store.add_chunks(chunks)
-
-    if safe_name not in uploaded_files:
-        uploaded_files.append(safe_name)
 
     return UploadResponse(
         filename=safe_name,
@@ -237,9 +268,14 @@ def _answer_and_synthesize(
     question: str,
     voice: Optional[str],
     mode: Optional[str] = "auto",
+    explicit_history: Optional[List[ChatTurn]] = None,
+    session_id: Optional[str] = "default",
 ) -> AnswerResponse:
-    """Run file RAG retrieval and/or web search, Gemini generation, and optional TTS."""
-    active_mode, api_key, used_chunks, web_results = _prepare_query_context(question, mode)
+    """Run file RAG retrieval and/or web search, Gemini generation, persistence, and optional TTS."""
+    sid, history = _resolve_history(explicit_history, session_id)
+    active_mode, api_key, used_chunks, web_results = _prepare_query_context(
+        question, mode, history=history
+    )
 
     try:
         result = answer_question(
@@ -248,12 +284,20 @@ def _answer_and_synthesize(
             api_key=api_key,
             web_results=web_results,
             mode=active_mode,
+            history=history,
         )
     except Exception as e:
         raise HTTPException(
             status_code=500,
             detail=f"Error generating answer: {str(e)}",
         )
+
+    chat_store.append_turn(
+        question=question,
+        answer=result["answer"],
+        sources=result["sources"],
+        session_id=sid,
+    )
 
     audio_b64 = None
     if voice is not None and voice != "":
@@ -268,17 +312,25 @@ def _answer_and_synthesize(
 
 @app.post("/ask", response_model=AnswerResponse)
 async def ask_question(request: QuestionRequest):
-    """Ask any question using uploaded files, web search, or general knowledge."""
-    return _answer_and_synthesize(request.question, request.voice, mode=request.mode)
+    """Ask any question using uploaded files, web search, conversation history, or general knowledge."""
+    return _answer_and_synthesize(
+        request.question,
+        request.voice,
+        mode=request.mode,
+        explicit_history=request.history,
+        session_id=request.session_id,
+    )
 
 
 @app.post("/ask/stream")
 async def ask_question_stream(request: QuestionRequest):
     """Stream answer tokens and optional sentence-level TTS audio chunks as NDJSON."""
+    sid, history = _resolve_history(request.history, request.session_id)
     active_mode, api_key, used_chunks, web_results = await asyncio.to_thread(
         _prepare_query_context,
         request.question,
         request.mode,
+        history,
     )
     sources = build_sources(used_chunks, web_results=web_results)
     wants_audio = request.voice is not None and request.voice != ""
@@ -301,6 +353,7 @@ async def ask_question_stream(request: QuestionRequest):
                     api_key=api_key,
                     web_results=web_results,
                     mode=active_mode,
+                    history=history,
                 ):
                     loop.call_soon_threadsafe(token_queue.put_nowait, ("token", delta))
             except Exception as exc:
@@ -373,7 +426,16 @@ async def ask_question_stream(request: QuestionRequest):
                 while not audio_queue.empty():
                     yield json.dumps(audio_queue.get_nowait()) + "\n"
 
-            yield json.dumps({"type": "done", "answer": "".join(full_answer_parts)}) + "\n"
+            final_answer = "".join(full_answer_parts)
+            if final_answer:
+                chat_store.append_turn(
+                    question=request.question,
+                    answer=final_answer,
+                    sources=sources,
+                    session_id=sid,
+                )
+
+            yield json.dumps({"type": "done", "answer": final_answer}) + "\n"
         finally:
             if not producer_future.done():
                 producer_future.cancel()
@@ -413,8 +475,9 @@ async def ask_with_voice(
     file: UploadFile = File(...),
     voice: Optional[str] = Form(None),
     mode: Optional[str] = Form("auto"),
+    session_id: Optional[str] = Form("default"),
 ):
-    """Transcribe a voice question, run Open Query Q&A, and optionally return spoken audio."""
+    """Transcribe a voice question, run Open Query Q&A with history, and optionally return spoken audio."""
     suffix = Path(file.filename or "recording.wav").suffix or ".wav"
     temp_path = AUDIO_OUTPUT_DIR / f"ask_stt_{os.getpid()}_{id(file)}{suffix}"
     try:
@@ -430,24 +493,61 @@ async def ask_with_voice(
     if not question:
         raise HTTPException(status_code=400, detail="Could not detect speech in audio.")
 
-    ans = _answer_and_synthesize(question, voice, mode=mode)
+    ans = _answer_and_synthesize(
+        question,
+        voice,
+        mode=mode,
+        session_id=session_id,
+    )
     return VoiceAnswerResponse(question=question, **ans.model_dump())
 
 
 @app.get("/status", response_model=StatusResponse)
 async def get_status():
-    """Get the current status of uploaded documents."""
+    """Get the current status of persisted uploaded documents."""
     return StatusResponse(
-        uploaded_files=uploaded_files,
+        uploaded_files=vector_store.get_uploaded_files(),
         total_chunks=vector_store.total_chunks,
     )
 
 
+@app.delete("/files/{filename}")
+async def delete_uploaded_file(filename: str):
+    """Remove a single uploaded file from disk and the persistent vector store."""
+    safe_name = Path(filename).name
+    removed = vector_store.remove_file(safe_name)
+    file_path = UPLOAD_DIR / safe_name
+    if file_path.exists() and file_path.is_file() and safe_name != ".gitkeep":
+        file_path.unlink()
+        removed = True
+    if not removed:
+        raise HTTPException(status_code=404, detail=f"File '{safe_name}' not found.")
+    return {
+        "message": f"Removed '{safe_name}'.",
+        "uploaded_files": vector_store.get_uploaded_files(),
+        "total_chunks": vector_store.total_chunks,
+    }
+
+
+@app.get("/history")
+async def get_history(session_id: str = Query("default")):
+    """Get persisted multi-turn chat history for a session."""
+    sid = (session_id or "default").strip() or "default"
+    return {"session_id": sid, "messages": chat_store.get_messages(sid)}
+
+
+@app.delete("/history")
+async def clear_history(session_id: str = Query("default")):
+    """Clear persisted multi-turn chat history for a session."""
+    sid = (session_id or "default").strip() or "default"
+    chat_store.clear(sid)
+    return {"message": f"Chat history cleared for session '{sid}'."}
+
+
 @app.delete("/reset")
 async def reset():
-    """Clear all uploaded documents and reset the vector store."""
+    """Clear all uploaded documents and reset the persistent vector store."""
     vector_store.clear()
-    uploaded_files.clear()
 
     for f in UPLOAD_DIR.iterdir():
         if f.is_file() and f.name != ".gitkeep":

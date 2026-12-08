@@ -1,4 +1,4 @@
-"""Question-answering engine using Gemini LLM with file context, citations, and streaming."""
+"""Question-answering engine using Gemini LLM with file context, multi-turn memory, citations, and streaming."""
 
 import re
 import google.generativeai as genai
@@ -7,6 +7,11 @@ from typing import List, Dict, Tuple, Optional, Iterator
 
 
 GEMINI_MODELS = ("gemini-3.6-flash", "gemini-3.8-flash", "gemini-3.5-flash-lite")
+
+_FOLLOWUP_RE = re.compile(
+    r"\b(it|its|that|this|these|those|they|them|their|he|she|more|elaborate|above|previous|same)\b",
+    re.IGNORECASE,
+)
 
 
 def clean_text_for_speech(text: str) -> str:
@@ -21,6 +26,35 @@ def clean_text_for_speech(text: str) -> str:
     cleaned = re.sub(r"\s+([.,!?;:])", r"\1", cleaned)
     cleaned = re.sub(r"\s{2,}", " ", cleaned)
     return cleaned.strip()
+
+
+def build_retrieval_query(
+    question: str,
+    history: Optional[List[Dict]] = None,
+) -> str:
+    """
+    Expand short or pronoun-based follow-up questions with recent user topic
+    context so FAISS and web search retrieve relevant results.
+    """
+    q = question.strip()
+    if not history:
+        return q
+
+    is_short = len(q.split()) <= 8
+    has_ref = bool(_FOLLOWUP_RE.search(q))
+    if not (is_short or has_ref):
+        return q
+
+    last_user = ""
+    for msg in reversed(history):
+        if msg.get("role") == "user" and msg.get("content", "").strip():
+            last_user = msg["content"].strip()
+            break
+    if not last_user or last_user.lower() == q.lower():
+        return q
+
+    topic = last_user[:140].strip()
+    return f"{topic} — {q}"
 
 
 def select_relevant_chunks(
@@ -71,16 +105,39 @@ def build_sources(
     return sources
 
 
+def _format_history(history: Optional[List[Dict]], max_turns: int = 8) -> str:
+    """Format recent conversation turns concisely for prompt injection."""
+    if not history:
+        return ""
+    lines = []
+    for msg in history[-max_turns:]:
+        role = (msg.get("role") or "user").lower()
+        content = (msg.get("content") or "").strip()
+        if not content:
+            continue
+        if len(content) > 900:
+            content = content[:900].rstrip() + "..."
+        speaker = "Assistant" if role == "assistant" else "User"
+        lines.append(f"{speaker}: {content}")
+    return "\n".join(lines)
+
+
 def build_prompt(
     question: str,
     context_chunks: List[Tuple[Dict, float]],
     web_results: Optional[List[Dict]] = None,
     mode: str = "auto",
+    history: Optional[List[Dict]] = None,
 ) -> str:
     """
-    Build a prompt for Gemini combining uploaded file chunks and/or web search results.
+    Build a prompt for Gemini combining conversation history, uploaded file chunks,
+    and/or web search results.
     """
     sections = []
+
+    history_text = _format_history(history)
+    if history_text:
+        sections.append("CONVERSATION HISTORY:\n" + history_text)
 
     if context_chunks:
         doc_parts = []
@@ -108,7 +165,8 @@ def build_prompt(
     if mode == "docs":
         instruction = (
             "You are a helpful document assistant. Answer the user's question based ONLY "
-            "on the UPLOADED FILE CONTEXT below. If the answer cannot be found in the files, "
+            "on the UPLOADED FILE CONTEXT (and follow-up context from CONVERSATION HISTORY when relevant). "
+            "If the answer cannot be found in the files, "
             'say "I could not find the answer in the uploaded files." '
             "Cite file sources inline using [Doc N]."
         )
@@ -116,7 +174,8 @@ def build_prompt(
         instruction = (
             "You are an intelligent Open Query assistant. Answer the user's question clearly "
             "and accurately using the provided UPLOADED FILE CONTEXT and/or WEB SEARCH RESULTS "
-            "when relevant, or your general knowledge if no external context is needed. "
+            "when relevant, CONVERSATION HISTORY for follow-up continuity, or your general knowledge "
+            "if no external context is needed. "
             "When you use uploaded files, cite [Doc N]; when you use web results, cite [Web N]."
         )
 
@@ -150,15 +209,14 @@ def answer_question(
     api_key: str,
     web_results: Optional[List[Dict]] = None,
     mode: str = "auto",
+    history: Optional[List[Dict]] = None,
 ) -> Dict:
     """
-    Generate an answer using Gemini given optional file context and web results.
-
-    Returns a dict with 'answer' and 'sources' keys.
+    Generate an answer using Gemini given optional file context, web results, and history.
     """
     genai.configure(api_key=api_key)
     used_chunks = select_relevant_chunks(context_chunks, web_results=web_results)
-    prompt = build_prompt(question, used_chunks, web_results=web_results, mode=mode)
+    prompt = build_prompt(question, used_chunks, web_results=web_results, mode=mode, history=history)
     no_retry = retry.Retry(predicate=lambda e: False)
 
     response = None
@@ -192,12 +250,13 @@ def stream_answer_question(
     api_key: str,
     web_results: Optional[List[Dict]] = None,
     mode: str = "auto",
+    history: Optional[List[Dict]] = None,
 ) -> Iterator[str]:
     """
-    Stream Gemini answer text deltas for a question and retrieved context.
+    Stream Gemini answer text deltas for a question, retrieved context, and conversation history.
     """
     genai.configure(api_key=api_key)
-    prompt = build_prompt(question, context_chunks, web_results=web_results, mode=mode)
+    prompt = build_prompt(question, context_chunks, web_results=web_results, mode=mode, history=history)
     no_retry = retry.Retry(predicate=lambda e: False)
 
     last_error = None

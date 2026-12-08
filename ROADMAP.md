@@ -4,7 +4,7 @@ This document tracks the 5-step evolution plan for **OpenQuery**.
 
 | Step | Milestone | Status | Summary |
 |------|-----------|--------|---------|
-| **1** | Persistent Storage & Multi-Turn Memory | Planned | Persist FAISS indexes and chunk metadata to disk across restarts; maintain multi-turn conversation history per session/workspace. |
+| **1** | Persistent Storage & Multi-Turn Memory | **Implemented** | Persist FAISS index, chunk metadata, and chat history to disk (`storage/`) across restarts; support multi-turn follow-up context, per-file deletion, and New Chat. |
 | **2** | Low-Latency Streaming (Text + Audio) | **Implemented** | Stream Gemini text tokens via NDJSON (`POST /ask/stream`) and synthesize/play TTS audio sentence-by-sentence concurrently. |
 | **3** | Richer Document Intelligence | **Implemented** | Local OCR via `RapidOCR` + `PyMuPDF` for scanned PDFs and image uploads (`.png`, `.jpg`, `.jpeg`, `.webp`, `.bmp`, `.tiff`), structure/section-aware chunking, and clickable `[Doc N]` / `[Web N]` citation preview dialogs. |
 | **4** | Multilingual Voice & Q&A | Planned | Remove the English-only lock in STT (`transcribe_audio`) and expose language selection across `faster-whisper` and `MeloTTS` speakers. |
@@ -14,9 +14,11 @@ This document tracks the 5-step evolution plan for **OpenQuery**.
 
 ## Step Details
 
-### Step 1: Persistent Storage & Multi-Turn Memory *(Planned)*
-- Persist `VectorStore` (`faiss.write_index` + JSON/SQLite chunk metadata) on disk so uploaded knowledge bases survive server restarts.
-- Support named document collections and multi-turn conversation history in `build_prompt()`.
+### Step 1: Persistent Storage & Multi-Turn Memory *(Implemented)*
+- Updated [app/vector_store.py](app/vector_store.py) to persist the FAISS index (`storage/index.faiss`) and chunk metadata (`storage/chunks.json`) atomically to disk, restore them on startup, and support single-file removal (`remove_file()`).
+- Added [app/chat_store.py](app/chat_store.py) to persist multi-turn conversation sessions in `storage/chat_history.json` across page reloads and server restarts.
+- Updated [app/qa_engine.py](app/qa_engine.py) (`build_retrieval_query()`, `build_prompt()`) and [app/main.py](app/main.py) (`GET /history`, `DELETE /history`, `DELETE /files/{filename}`) to inject recent turns and resolve follow-up references cleanly.
+- Updated [app/static/index.html](app/static/index.html) to hydrate persisted files and chat history on load, pass recent turns on queries, delete individual files, and start a **New Chat** without wiping uploaded files.
 
 ### Step 2: Low-Latency Streaming (Text + Audio) *(Implemented)*
 - Added `stream_answer_question()` in [app/qa_engine.py](app/qa_engine.py) using Gemini `generate_content(..., stream=True)` with transient-error model fallback.

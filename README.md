@@ -20,15 +20,17 @@ OpenQuery/
 ├── app/
 │   ├── __init__.py
 │   ├── main.py              # FastAPI routes and request handling
-│   ├── pdf_processor.py     # Multi-format file text extraction and chunking
-│   ├── vector_store.py      # FAISS vector store and similarity search
+│   ├── pdf_processor.py     # Multi-format extraction, OCR, and semantic chunking
+│   ├── vector_store.py      # Persistent FAISS vector store and similarity search
+│   ├── chat_store.py        # Persistent multi-turn conversation history store
 │   ├── web_search.py        # Web search and query mode routing
-│   ├── qa_engine.py         # Prompt building, Gemini calls, speech text cleanup
+│   ├── qa_engine.py         # Prompt building, multi-turn memory, Gemini streaming
 │   ├── voice_engine.py      # STT, voice training, MeloTTS + OpenVoice V2 cloning
 │   └── static/
 │       └── index.html       # Web UI
 ├── presentation/            # Project presentation and visual assets
-├── uploads/                 # Uploaded files (in-memory index)
+├── storage/                 # Persisted FAISS index, chunk metadata, and chat history
+├── uploads/                 # Uploaded files
 ├── voices/                  # Saved voice profiles and embeddings
 ├── audio_output/            # Temporary generated audio
 ├── setup.sh                 # Automated environment setup script (macOS/Linux)
@@ -151,7 +153,7 @@ Open **http://localhost:8000** in your browser (interactive API docs are availab
 
 See [ROADMAP.md](ROADMAP.md) for the full 5-step development plan:
 
-1. **Persistent Storage & Multi-Turn Memory** *(Planned)*
+1. **Persistent Storage & Multi-Turn Memory** *(Implemented)*
 2. **Low-Latency Streaming (Text + Audio)** *(Implemented)*
 3. **Richer Document Intelligence (OCR, Semantic Chunking & Citation Previews)** *(Implemented)*
 4. **Multilingual Voice & Q&A** *(Planned)*
@@ -176,5 +178,8 @@ See [ROADMAP.md](ROADMAP.md) for the full 5-step development plan:
 | `POST` | `/voices/train` | Train or add clips to a voice profile |
 | `GET` | `/voices` | List trained voice profiles |
 | `DELETE` | `/voices/{name}` | Delete a voice profile |
-| `GET` | `/status` | List uploaded files and chunk count |
-| `DELETE` | `/reset` | Clear uploaded files and reset the vector store |
+| `GET` | `/status` | List persisted uploaded files and chunk count |
+| `DELETE` | `/files/{filename}` | Remove a single uploaded file and update the FAISS index |
+| `GET` | `/history` | Get persisted multi-turn chat history for a session |
+| `DELETE` | `/history` | Clear chat history (New Chat) without deleting uploaded files |
+| `DELETE` | `/reset` | Clear uploaded files and reset the persistent vector store |

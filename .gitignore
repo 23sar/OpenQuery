@@ -22,6 +22,7 @@ audio_output/*
 OpenVoice/
 MeloTTS/
 
-# FAISS index
+# FAISS index & persistent storage
 *.faiss
 *.pkl
+storage/
